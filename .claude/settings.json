@@ -335,16 +335,16 @@
   "inputNeededNotifEnabled": true,
   "agentPushNotifEnabled": true,
   "skipAutoPermissionPrompt": true,
+  "autoMode": {
+    "soft_deny": [
+      "$defaults"
+    ]
+  },
   "temperature": 0,
   "toolSettings": {
     "bash": {
       "timeout": 120000,
       "sandboxEnabled": true
     }
-  },
-  "autoMode": {
-    "soft_deny": [
-      "$defaults"
-    ]
   }
 }
