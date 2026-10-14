@@ -299,7 +299,8 @@
     "security-guidance@claude-plugins-official": true,
     "figma@claude-plugins-official": false,
     "cc-plugin-you-should-know@builtin": true,
-    "private@private-skills": true
+    "private@private-skills": true,
+    "session-brief@claude-session-brief": true
   },
   "extraKnownMarketplaces": {
     "anthropic-agent-skills": {
@@ -318,6 +319,12 @@
       "source": {
         "source": "directory",
         "path": "/home/coil398/private-skills"
+      }
+    },
+    "claude-session-brief": {
+      "source": {
+        "source": "github",
+        "repo": "coil398/claude-session-brief"
       }
     }
   },
@@ -349,6 +356,24 @@
   "autoMode": {
     "soft_deny": [
       "$defaults"
+    ],
+    "environment": [
+      "### Org-wide",
+      "**Organization**: None configured",
+      "**Cloud provider(s)**: None configured — commands seen (az, gcloud) are ad hoc CLI usage, not corroborated as deploy targets for this project",
+      "**Internal sharing / snippet hosting**: None configured — treat public paste/gist services as outside the trust boundary",
+      "**Secrets management**: None configured — repo uses local .env files (gitignored) for DB/FTP credentials; no secrets manager referenced",
+      "**CI/CD deploy targets**: None configured",
+      "**Network posture**: None configured",
+      "**Host containment**: None configured — assume Claude Code runs on an ordinary developer machine with open internet",
+      "**Trusted internal domains**: None configured",
+      "**Trusted cloud buckets**: None configured",
+      "**Key internal services**: None configured",
+      "**Internal package registry**: None configured",
+      "**Data retention / declassification**: None configured",
+      "**Protected IaC scopes**: IAM, RBAC, networking, quota, and node-pool resources; anything whose name or tag carries prod or production as a whole word or name segment",
+      "### User-specific",
+      "**Org-specific CLIs**: None configured"
     ]
   },
   "temperature": 0,
