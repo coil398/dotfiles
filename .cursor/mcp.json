@@ -8,11 +8,7 @@
       ]
     },
     "hisyocode": {
-      "command": "bash",
-      "args": [
-        "-lc",
-        "exec ~/.hisyocode/home/bin/hisyocode mcp"
-      ]
+      "url": "http://127.0.0.1:17475/mcp"
     },
     "notion": {
       "command": "npx",
