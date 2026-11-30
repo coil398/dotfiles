@@ -6,9 +6,9 @@ dotfilesのAgent / Skill運用の正本。スキルがどこに置かれてど�
 
 ## 常時指示の原本と配布
 
-homeの`~/.agents/`にある個人管理symlinkは維持し、このrepositoryの`.agents`を指す管理symlinkだけ実directoryへ移行する。既存の実体`skills/` directoryにはsourceと同名の共有packageだけを実体copyで更新し、profile固有の他skillは保持する。repository内に`.agents/AGENTS.md`を作らず、projectの自動検出に共通本文が誤って混ざらないようにする。WSLからWindows Claude Codeへ配布するときは、`%USERPROFILE%\.agents\skills\`に共通指示が直接参照する11 package（`delegation`、`pir2`、`reviewer`、`code-review-guidance`、`instruction-refactor`、`ai-ltm`、`field-notes`、`research`、`codex`、`deepthink`、`logging`）を実体copyする。同名packageの内容が異なる場合は既存をbackupして置き換え、同一ならそのまま維持する。profile固有の他skillは保持し、Windows側の独立cloneは変更しない。Windowsの`%USERPROFILE%\.claude\`にはClaude global entryとともに`dev-server.md`、`subagent-permissions.md`、`user-feedback-protocol.md`、`.claude/agents/explorer.md`も配布する。Windows側のClaudeにはspawn depthの環境変数は届かない。共通指示だけを配布するときは`bash etc/link.sh --global-instructions-only`を使う。
+homeの`~/.agents/`にある個人管理symlinkは維持し、このrepositoryの`.agents`を指す管理symlinkだけ実directoryへ移行する。既存の実体`skills/` directoryにはsourceと同名の共有packageだけを実体copyで更新し、profile固有の他skillは保持する。repository内に`.agents/AGENTS.md`を作らず、projectの自動検出に共通本文が誤って混ざらないようにする。WSLからWindows Claude Codeへ配布するときは、`%USERPROFILE%\.agents\skills\`に共通指示が直接参照する12 package（`delegation`、`pir2`、`reviewer`、`code-review-guidance`、`instruction-refactor`、`ai-ltm`、`field-notes`、`research`、`codex`、`deepthink`、`logging`、`agy`）を実体copyする。同名packageの内容が異なる場合は既存をbackupして置き換え、同一ならそのまま維持する。profile固有の他skillは保持し、Windows側の独立cloneは変更しない。Windowsの`%USERPROFILE%\.claude\`にはClaude global entryとともに`dev-server.md`、`subagent-permissions.md`、`user-feedback-protocol.md`、`.claude/agents/explorer.md`、`codex`・`agy` native wrapperも配布する。Windows Cursorには`%USERPROFILE%\.cursor\rules\`の2 ruleに加え、`.cursor/agents/explorer.md`と`codex` wrapperを配布する。Windows側のClaudeにはspawn depthの環境変数は届かない。共通指示だけを配布するときは`bash etc/link.sh --global-instructions-only`を使う。
 
-通常の`link.sh`と`--ai-runtimes-only`は、WSLではWindows Claudeのglobal `CLAUDE.md`・共通`AGENTS.md`・上記10 skill packageと3補足文書を配布する。`--ai-runtimes-only`はWSL側のClaude native設定やskill treeを配布せず、OpenCodeのsyncも行わないため、全runtimeの配布完了とは扱わない。
+通常の`link.sh`と`--ai-runtimes-only`は、WSLではWindows Claudeのglobal `CLAUDE.md`・共通`AGENTS.md`・上記12 skill packageと補足文書・native wrapperを配布し、Windows Cursorの2 rule・explorer agent・`codex` wrapperも配布する。`--ai-runtimes-only`はWSL側のClaude native設定やskill treeを配布せず、OpenCodeのsyncも行わないため、全runtimeの配布完了とは扱わない。
 
 | runtime | 共通本文の読込・配置 | runtime固有の差分 |
 |---|---|---|
@@ -16,7 +16,7 @@ homeの`~/.agents/`にある個人管理symlinkは維持し、このrepository�
 | Codex | `etc/sync-codex.sh`が共通原本の後ろにnative supplementを連結し、`.codex/AGENTS.md`を生成。`etc/link-codex-runtime.sh`は有効な`CODEX_HOME`（未設定時は`~/.codex`）へ管理対象の生成ファイル（`config.toml`・`AGENTS.md`・参照文書）と`.codex/root-delegation.md`、`CODEX_AGENT_FILE_ALLOWLIST`に列挙したagent定義（現在は`.codex/agents/explorer.toml`）を個別に配備し、既存のagent directoryと個人agentを保持 | `.codex/codex-native-supplement.md`、`.codex/root-delegation.md`、`.codex/config.base.toml` |
 | Cursor | `etc/sync-cursor.sh`が共通本文を`.cursor/rules/shared-agents.mdc`へ全文展開。`link.sh`が`shared-agents.mdc`と`skill-procedure.mdc`をWSLの`~/.cursor/rules/`とWindowsの`%USERPROFILE%\.cursor\rules\`へ配備し、Windows側には通常fileとしてcopy | `.cursor/rules/skill-procedure.mdc`。両ruleは`alwaysApply: true`。`~/.cursor/AGENTS.md`は使わない |
 | OpenCode | `etc/sync-opencode.sh`が共通本文と補足を、有効な`OPENCODE_CONFIG_DIR`、`XDG_CONFIG_HOME/opencode`、`$HOME/.config/opencode/`の優先順で選ぶdirectoryの`AGENTS.md`へ生成 | generator内のOpenCode補足とOpenCode標準tool |
-| Antigravity | `etc/sync-antigravity.sh`が共通本文を`.gemini/config/rules/shared-agents.md`へ全文展開し、`link.sh`がhomeへ配備 | `.gemini/config/`のnative設定 |
+| Antigravity | `etc/sync-antigravity.sh`が共通本文を`.gemini/GEMINI.md`へ全文展開し、`link.sh`が`~/.gemini/GEMINI.md`へ配備 | dotfiles pluginの`rules/AGENTS.md` |
 | Grok | `.grok/rules/runtime.md`が`~/.agents/AGENTS.md`を明示的に読む | `.grok/rules/runtime.md` |
 | Devin | `link.sh`が`~/.config/devin/AGENTS.md`（Windowsでは`%APPDATA%\devin\AGENTS.md`）を共通原本へ接続し、Unix系では`~/.config/devin/skills/`を`${XDG_DATA_HOME:-$HOME/.local/share}/dotfiles/devin-skills/`へsymlinkして非公開Skillを`private-*`名で実体配備。Windowsでは`%APPDATA%\devin\skills`へ実体配備 | `etc/sync-devin.sh`とDevinのnative設定 |
 | DeepSeek Harness | `link.sh`は`$DSH_HOME/AGENTS.md`（未設定時は`~/.dsh/AGENTS.md`）と既定共有agents rootの`~/.agents/AGENTS.md`を共通原本へ接続する。公式instruction loaderはこの順で両方をユーザーglobal候補として読み、同一グループ内でtrim後の内容が同じ場合は一度だけ適用する。`DSH_AGENTS_HOME`を別pathに設定した場合、`link.sh`の配備先とは別に実効rootを確認する。project instruction chainは別に読み込む | DeepSeek Harnessのnative設定と有効なagent preset |
@@ -73,7 +73,7 @@ homeの`~/.agents/`にある個人管理symlinkは維持し、このrepository�
 | Codex通常設定 | [.codex/config.base.toml](.codex/config.base.toml) |
 | Codexの起動・モデル選択・委譲の受け渡し | [.codex/codex-native-supplement.md](.codex/codex-native-supplement.md)と[.codex/root-delegation.md](.codex/root-delegation.md) |
 | Cursor Taskのモデル・実行方針 | [skill-procedure.mdc](.cursor/rules/skill-procedure.mdc) |
-| 熟考（deepthink）の手順と、ユーザーがモデルを指定したときの識別子 | [deepthink](.agents/skills/deepthink/SKILL.md)と[model.md](.agents/skills/deepthink/references/model.md) |
+| 熟考（deepthink）の手順とFableの起動方法 | [deepthink](.agents/skills/deepthink/SKILL.md)と[model.md](.agents/skills/deepthink/references/model.md) |
 | 実装前の前提・影響範囲の独立確認 | [premise-check](.agents/skills/premise-check/SKILL.md)と[checker.md](.agents/skills/premise-check/references/checker.md) |
 | MCP構成 | [mcp-servers.json](mcp-servers.json) |
 | 生成・配布 | [sync-codex.sh](etc/sync-codex.sh)、[sync-cursor.sh](etc/sync-cursor.sh)、[sync-opencode.sh](etc/sync-opencode.sh)、[link-codex-runtime.sh](etc/link-codex-runtime.sh)、[link.sh](etc/link.sh) |
@@ -109,15 +109,30 @@ PIR²、IR、debug、epic、review-prは共通レビューへ入力を渡し、�
 | Codex | `.agents/skills/*`を直接読む | `~/.agents/skills` → repoの`.agents/skills`。`~/.codex`は管理対象だけ個別にリンク |
 | Cursor | 共有Skillは`~/.agents/skills/*`から発見する。`.cursor/skills/<name>/SKILL.md`はCursor固有の起動差分を持つoverlayとCursor専用Skillだけに置き、overlayは本文として共有原本を読む。frontmatterの`name`はディレクトリ名と一致させる | `~/.agents/skills`を共用。`.cursor/skills/*`は`~/.cursor/skills/<name>`へ実体コピー |
 | OpenCode | 登録を生成しない。`~/.agents/skills/*`と`~/.claude/skills/*`から発見する | `~/.agents/skills`を共用 |
-| Antigravity | `.gemini/config/skills` → `.agents/skills`のsymlink。専用Skillは`.gemini/config/plugins/`のpluginに置き、`plugin.json`と`skills/<name>/SKILL.md`で公開する | `~/.gemini/config/`へ配備 |
+| Antigravity | `~/.gemini/GEMINI.md`で共通指示を読み、dotfiles pluginの`rules/AGENTS.md`でagy用native指示を適用する。共有Skillは`.gemini/config/skills` → `.agents/skills`のsymlink。専用Skillはpluginの`skills/<name>/SKILL.md`で公開する | `~/.gemini/GEMINI.md`と`~/.gemini/config/`へ配備 |
 | Grok | 共有`.agents/skills`と互換のCursor/Claude Skillを発見する | [Grok runtime boundary](#grok-runtime-boundary) |
+
+### Antigravity 親のモデル役割
+
+親のNeonが全体の進行・計画・受入を持ちます。用途の詳細は各共有Skillのカタログを参照します。
+
+| model | 役割 | Skill と用途 | 使用量の枠 |
+|---|---|---|---|
+| Neon | 親、全体の進行・計画・受入 | — | Google「Gemini Models」 |
+| Fable | 熟考担当。既定の熟考モデル | `deepthink` → `dotfiles:claude`「熟考」 | Claude Code |
+| Astra | 込み入った幅広い相談 | `dotfiles:codex` `architecture` / `review_wide` | Codex |
+| Opus | 相談、前提検証・反証、独立レビュー | `dotfiles:claude` 各相談・レビュー用途 | Google「Claude and GPT models」、枯渇時はClaude Code |
+| Carbon | 第二意見 | 共有 `agy` Skill の相談配分 | Google「Gemini Models」 |
+| Luna / Sol | 実装。Lunaを既定とし、能力不足時にSolへ引き継ぐ | `dotfiles:codex` 実装用途 | Codex |
+| Sonnet | Codex枠が尽きた後の実装 | `dotfiles:claude` 実装用途 | Google「Claude and GPT models」、枯渇時はClaude Code |
+| Hydrogen | Codex枠とClaude枠が尽きた後の最後の実装 | 共有 `agy` Skill の実装配分 | Google「Gemini Models」 |
 
 ### runtime固有の例外
 
 - Claude native: `codex`（共有`codex-run.py`をbackground Bashで起動する入口）、`agy`（共有`agy-run.py`をbackground Bashで起動し、`agy acp`へ相談・実装を委譲する入口）、`harness-run`（共有`harness-run.py`をbackground Bashで起動する入口。Pi・Oh my Pi・OpenCode・DeepSeek Harnessを呼ぶopt-in経路）、`deepthink`（共有`deepthink`を読み、Agent toolで熟考の担当を起動する入口）。`design-review`は共有原本へのsymlinkだが、Claude Codeでは `skillOverrides` で無効化されている。`deepseek-ops` と `prompt-budget` はClaudeのSkill入口にlinkされず、Claude Codeでは使わない。
 - Claudeで無効化: `.claude/settings.json`の`skillOverrides`で`off`にしたSkillはClaude Codeで起動しない（対象は同ファイル）。
-- Codexで無効化: 共有`codex`、`harness-run`、`agy`、`claude`。`etc/sync-codex.sh`の`CODEX_EXCLUDED_SHARED_SKILLS`に載せた名前を、生成`config.toml`の`[[skills.config]] enabled = false`で抑止する。`codex`の仕事はCodex内ではnative collaborationで行い、`harness-run`、`agy`、`claude`はCodex内で使わない（runner経由の子は他のAI CLIを起動しない）。
-- `deepthink`の手順は共有原本にあり、Cursor入口はCursorのTask指定だけを持つ。`geminify`（agy経由のGemini 4 Hydrogenで日本語を書き直し、誤解を照合する）は共有原本だけで、runtime入口を持たない（Claudeは相対symlink）。
+- Codexで無効化: 共有`codex`、`harness-run`、`agy`。`etc/sync-codex.sh`の`CODEX_EXCLUDED_SHARED_SKILLS`に載せた名前を、生成`config.toml`の`[[skills.config]] enabled = false`で抑止する。`codex`の仕事はCodex内ではnative collaborationで行う。runner経由の子は他のAI CLIを起動できないが、親のCodexは共有`claude` Skillを使える。
+- `deepthink`の手順は共有原本にあり、Cursor入口はCursorのTask指定だけを持つ。`geminify`はagy経由のGemini 3.8 Flashで日本語を書き直し、親が原文との意味の照合を行う。共有原本だけでruntime入口を持たない（Claudeは相対symlink）。
 - Cursor入口なし: Cursor固有の起動差分がない共有Skillは`.cursor/skills`に入口を置かず、Cursorは`~/.agents/skills`の共有原本をそのまま読む。共有原本へ読み先を示すだけの入口は作らない。
 - Claudeの`~/.claude/skills`はrepoの中を指すため、Claude Codeが`~/.claude/skills/synced/`に書くアカウントskillのキャッシュもrepoに入る。これは`.gitignore`で除外している。
 
@@ -398,25 +413,19 @@ authority from historical instructions.
 
 Default `bash etc/sync-antigravity.sh` does:
 
-- Generate `.gemini/config/rules/shared-agents.md` as the full text of `.agents/global-instructions.md` so the runtime receives the same common instructions as the other adapters.
+- Generate `.gemini/GEMINI.md` as the full text of `.agents/global-instructions.md` so the runtime receives the common instructions through its always-on global rule file.
 - Generate `.gemini/config/mcp_config.json` from `mcp-servers.json` (excluding `claudeCodeOnly`, `openCodeOnly`, `codexOnly`, `cursorOnly`, and `devinOnly` servers).
 - Warn if the native `.gemini/config/hooks.json` or `.gemini/config/scripts/permission-launcher.sh` is missing; ensure the launcher is executable. This adapter does not validate the native hook schema. `etc/test-antigravity-contracts.sh` checks the configured command and permission response shape.
 - Ensure `.gemini/config/skills` symlink points to `.agents/skills`.
 - Support `bash etc/sync-antigravity.sh --check` (no write; exit non-zero if generated outputs would change).
 
-`etc/link.sh` deploys Antigravity configuration to `~/.gemini/config/` and symlinks `~/.agents/skills` to ensure all shared skills are discovered. It also links `.gemini/config/plugins/` so Antigravity-only skills are discovered from the global customization root without being added to the shared skill tree.
+`etc/link.sh` deploys `.gemini/GEMINI.md` to the always-on `~/.gemini/GEMINI.md`, Antigravity configuration to `~/.gemini/config/`, and links `~/.agents/skills` so shared skills are discovered. It also links `.gemini/config/plugins/`; the dotfiles plugin's `rules/AGENTS.md` supplies agy-specific instructions, and its skills are discovered without entering the shared skill tree.
 If Antigravity sync or any required link operation fails, `etc/link.sh` exits
 nonzero and does not report the deployment as complete.
 
 ## Optional Jev judgments
 
-`jev-hooks/` owns the shared API client, bounded policies, runtime adapters, and local usage reports. `etc/sync-codex.sh`, `etc/sync-cursor.sh`, `etc/sync-devin.sh`, Antigravity/OpenCode sync, and Grok deployment register their supported entrypoints. `TYPESAFE_API_KEY` normally comes from the hook process environment. On macOS, Codex hooks may also receive it from the user launchd environment when the hook process lacks it; `.zshrc` publishes an already-exported key with `launchctl setenv` during shell initialization. No secret file is sourced. Other runtimes and direct `ai-ltm` commands use their process environment only. Without a key, ordinary hooks return immediately without Python, network or state writes. Permission adapters still apply fixed local allow/deny rules; requests that need Jev are denied when the key is missing, mode is off, or evaluation fails. Other optional hooks preserve the original action on API failure or missing ai-ltm integration.
-
-Codex receives skill suggestions and tool/subagent feedback through supported additional context events. Cursor receives post-tool feedback and bounded Stop continuations. Grok hooks observe supported tool events; passive hook output is not treated as model context. Devin retains its bounded Stop adapter. Ordinary tool checks are advisory and do not rewrite tool input. A separate shared permission policy handles requests that native runtimes would otherwise ask the user to approve: Claude Code and Codex use `PermissionRequest`; Devin CLI uses `PermissionRequest`; Cursor and Grok Build use `PreToolUse`; Antigravity uses `PreToolUse`; OpenCode handles `permission.asked` in `.opencode/plugins/jev-permission-policy.mjs`. Fixed risky cases deny, a narrow routine set is allowed locally, and other cases require a high-confidence Jev `allow_routine` result. Unknown, low-confidence, API/key failures for Jev-evaluated requests, and evaluator or launcher errors deny with instructions to skip and report the operation. OpenCode's plugin responds directly to the native permission request; the prompt may briefly appear, but a successful reply does not wait for human input. If the OpenCode client reply fails, the permission state can remain unresolved. This policy does not replace native deny, sandbox, or approval settings, and explicit deny remains in force. Grok's existing always-approve setting is unchanged. DeepSeek Harness has no permission adapter registered.
-
-Jev request metadata and estimated USD are recorded once per request in `usage.sqlite3`. Unknown usage or model pricing remains unknown. Reports contain no conversation or secret values. ai-ltm recall delivers bounded candidate content to the main agent; optional Jev annotations describe relevance and conflicts without removing or reordering candidates. The main agent chooses which memories to apply. Record classification advises the caller without saving or deleting data.
-
-設定・利用量・推定費用の詳細は[jev-hooks/README.md](jev-hooks/README.md)。
+`jev-hooks/`には共有API client、policy、runtime adapter、usage reportの実装を保持します。Jev hookはどのruntimeにも登録していません。各syncは既存のJev登録を除去し、新しいhookを登録しません。`.gemini/config/hooks.json`は空objectです。adapterの機能と手動で使う方法は[jev-hooks/README.md](jev-hooks/README.md)を参照してください。
 
 ## 同期の実行範囲と復旧
 

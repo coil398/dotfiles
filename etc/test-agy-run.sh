@@ -42,8 +42,8 @@ def update(update_kind, **fields):
     out({"jsonrpc": "2.0", "method": "session/update",
          "params": {"sessionId": "s1", "update": {"sessionUpdate": update_kind, **fields}}})
 
-assert sys.argv[1:] == ["acp"], sys.argv
-note(event="start", cwd=os.getcwd(), autosync_skip=os.environ.get("DOTFILES_AUTOSYNC_SKIP"),
+assert sys.argv[1:3] == ["acp", "--add-dir"], sys.argv
+note(event="start", argv=sys.argv[1:], cwd=os.getcwd(), autosync_skip=os.environ.get("DOTFILES_AUTOSYNC_SKIP"),
      delegated=os.environ.get("AGY_DELEGATED_BY_RUNNER"))
 config = {"model": "gemini-4-carbon", "thought_level": "medium", "mode": "default"}
 for line in sys.stdin:
@@ -192,8 +192,12 @@ check("tool calls counted", s["run"]["tool_call_count"] == 1 and s["warnings"] =
 start = [r for r in records() if r["event"] == "start"][-1]
 check("process cwd and env", start["cwd"] == str(cwd) and start["autosync_skip"] == "1"
       and start["delegated"] is None, start)
+skills_root = str(Path(runner).absolute().parent.parent.parent)
+check("agy receives shared skills directory",
+      start["argv"] == ["acp", "--add-dir", skills_root], start["argv"])
 prompt_text = [r for r in records() if r["event"] == "prompt"][-1]["text"]
 check("delegation prefix", prompt_text.startswith("【runner から委譲された実行者")
+      and "plan mode を終了しないでください（`exit_plan_mode` を呼ばない）。" in prompt_text
       and prompt_text.endswith("question body\n"), prompt_text[:80])
 artifacts = [p.name for p in work.iterdir() if p.name.startswith("agy-one-")]
 check("artifacts", len(artifacts) == 9, sorted(artifacts))
@@ -262,6 +266,12 @@ claude_config_ids = [r["params"]["configId"] for r in claude_request_records
                      if r["method"] == "session/set_config_option"]
 check("claude config order", claude_config_ids == ["model", "effort", "mode"]
       and "session/set_model" not in claude_requests, claude_request_records)
+claude_session_new = next(r["params"] for r in claude_request_records
+                          if r["method"] == "session/new")
+check("claude disables Remote Control at startup",
+      claude_session_new.get("_meta") == {
+          "claudeCode": {"options": {"settings": {"remoteControlAtStartup": False}}}
+      }, claude_session_new)
 claude_prompt = [r for r in records() if r.get("event") == "claude_prompt"][-1]["text"]
 check("claude prefix and artifacts", claude_prompt.startswith("【runner から委譲された実行者")
       and "Agent tool・サブエージェント・Task を起動しない" in claude_prompt

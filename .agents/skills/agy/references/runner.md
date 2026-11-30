@@ -35,7 +35,7 @@ python3 /absolute/path/.agents/skills/agy/scripts/agy-run.py \
 1. 引数を検証する。引数の誤りも `wait_status=invocation_error` の1行JSONで返す。同じproviderで同じ `RUN_ID` の成果物が1つでもあれば起動を拒否する。`SESSION_FILE` と `.meta` が成果物pathと衝突する場合、片方だけ存在する場合、`.meta` の `CWD` / `MODE` が今回の値と一致しない場合も拒否する。
 2. `agy` を `shutil.which("agy")` で解決する。相対path、またはrunnerのcurrent directory配下に解決された場合は拒否する。
 3. prompt・stderr・run.logをexclusive作成し、監督workerを新しいsessionで親shellから切り離して起動する。
-4. workerがhelperを起動し、helperのPIDを `<provider>-<RUN_ID>-pid` に、worker自身のPIDを run.log の `event=worker_start pid=` に記録する。helper PIDを記録できない場合はhelperを停止してから終了する。helperは `DOTFILES_AUTOSYNC_SKIP=1` と `JEV_HOOKS_MODE=off`（`--mode auto` のときはさらに `AGY_DELEGATED_BY_RUNNER=1`）を付けて `agy acp` を起動し、実行中は `${XDG_STATE_HOME:-$HOME/.local/state}/dotfiles-autosync/holds/` に自分のPIDを記録したhold fileを保持する。
+4. workerがhelperを起動し、helperのPIDを `<provider>-<RUN_ID>-pid` に、worker自身のPIDを run.log の `event=worker_start pid=` に記録する。helper PIDを記録できない場合はhelperを停止してから終了する。`agy` providerでは `agy acp --add-dir <共有skills root>` を起動し、起動されたrunner pathから求めた共有skills directoryを読み取り用にworkspaceへ加える。runner pathがsymlinkで実体directoryが異なる場合は、存在する実体directoryも加える。存在しないdirectoryは渡さない。helperは `DOTFILES_AUTOSYNC_SKIP=1` と `JEV_HOOKS_MODE=off`（`--mode auto` のときはさらに `AGY_DELEGATED_BY_RUNNER=1`）を付けて起動し、実行中は `${XDG_STATE_HOME:-$HOME/.local/state}/dotfiles-autosync/holds/` に自分のPIDを記録したhold fileを保持する。
 5. helperは `initialize` → `session/new`（継続時は `session/load`）→ `session/set_model` → `session/set_mode` → `session/prompt` を送る。準備段階の各requestは120秒で打ち切り、`session/prompt` には期限を設けない。
 6. helper終了後、新規sessionで `SESSION_FILE` が指定されていれば、workerがsession idと `.meta`（`CWD=` と `MODE=`）を一時fileからhard linkで公開する。既存fileは置き換えず、片方だけ公開できた場合はそれを取り除く。保存に失敗し、helperが成功していた場合はEXITを125にする。
 7. workerが公開marker `<provider>-<RUN_ID>-done` に `EXIT=<整数>` の1行をexclusive作成する。捕捉できないsignal（SIGKILL等）で終了したhelperは `128+signal番号` を記録する。
@@ -45,7 +45,7 @@ helperはSIGTERM・SIGINT・SIGHUPを受けると `agy acp` を停止し、state
 
 ## Claude ACP provider
 
-`--provider claude` は `npx -y @agentclientprotocol/claude-agent-acp@0.113.0` を起動します。package versionは固定です。runnerはACPの `session/set_config_option` で要求した `model`、`effort`、`mode` を設定し、各応答の `currentValue` が要求値と一致することを確認してからpromptを送ります。不一致または現在値の欠落は実行失敗となり、promptは送信されません。
+`--provider claude` は `npx -y @agentclientprotocol/claude-agent-acp@0.113.0` を起動します。package versionは固定です。Claude Codeは共有skills directoryを承認なしで読めるため、agy用の `--add-dir` は付けません。`session/new` と `session/load` では起動時のRemote Control session作成を無効にします。runnerはACPの `session/set_config_option` で要求した `model`、`effort`、`mode` を設定し、各応答の `currentValue` が要求値と一致することを確認してからpromptを送ります。不一致または現在値の欠落は実行失敗となり、promptは送信されません。
 
 Claude providerの成果物名は `claude-<RUN_ID>-` prefixを使います。JSON要約には `OBSERVED_MODEL`、`OBSERVED_EFFORT`、`OBSERVED_MODE` と `OBSERVED_SOURCE=acp.session/set_config_option` が含まれます。これらはACPの設定応答から観測した値であり、要求値の代用ではありません。
 

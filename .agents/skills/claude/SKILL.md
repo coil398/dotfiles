@@ -1,6 +1,6 @@
 ---
 name: claude
-description: "Claude Code（Opus / Sonnet）へ ACP 経由で相談、独立レビュー、前提検証・反証、または範囲を決めた実装を委譲する。Claude を指名した相談・レビュー・実装と、Codex の使用量が尽きたときの実装の引き継ぎで使う。"
+description: "Google の Claude 枠を先に使い、枯渇時は Claude Code を ACP 経由で使って熟考、相談、独立レビュー、前提検証・反証、または範囲を決めた実装を委譲する。"
 ---
 
 # /claude：Claude Code への相談と実装委譲
@@ -13,7 +13,15 @@ description: "Claude Code（Opus / Sonnet）へ ACP 経由で相談、独立レ�
 
 ## 経路
 
-共有agy runner `../agy/scripts/agy-run.py` に `--provider claude` を付けて起動します。入力・成果物・終了契約は[agy runner reference](../agy/references/runner.md)を正本として参照します。起動と待機の方法は各runtimeの入口が定めます。background完了通知が利用できる場合は、通知を受け取る実行方法で起動し、待たずに別作業へ進みます。
+起動前に `AGY_CLI_DISABLE_AUTO_UPDATE=1 agy -p "/usage" --output-format json` を実行し、`command.data.groups[]` から `name` が `Claude and GPT models` のgroupを見つけ、その `3p-weekly` と `3p-5h` の `remaining_fraction` を確認します。このprint modeのslash commandは使用量を読み取るだけで、modelを呼びません。
+
+- 両方が0より大きい場合はGoogle枠を使います。共有agy runnerを `--provider agy` で起動し、用途別カタログの `opus` / `sonnet` とeffortを `claude-opus-5-5-<effort>` / `claude-sonnet-5-5-<effort>` に読み替えます。effortは `low`、`medium`、`high` から選び、`xhigh` / `max` は `high` にします。effortはmodel IDに含め、`--effort` は付けません。
+- Google枠にない `fable` は常に `--provider claude` で起動します。
+- どちらかの残量が0なら `--provider claude` で起動します。
+- Google枠のjobが使用量の枯渇で終了した場合は、同じPROMPT、新しい `RUN_ID`、新しい `SESSION_FILE`（または指定なし）で `--provider claude` を起動します。枯渇判定に固定のエラー文字列を使いません。runnerはproviderを自動で切り替えません。
+- Google枠の実装（`--provider agy --mode auto`）では対象 `CWD` がagyのtrusted workspaceであることを確認します。`permission_rejected` が出た場合はtrusted workspaceへの追加を利用者に確認します。
+
+入力・成果物・終了契約は[agy runner reference](../agy/references/runner.md)を正本として参照します。起動と待機の方法は各runtimeの入口が定めます。受入時はGoogle枠で `OBSERVED_MODEL` / `OBSERVED_THOUGHT_LEVEL` / `OBSERVED_MODE`、Claude Codeで `OBSERVED_MODEL` / `OBSERVED_EFFORT` / `OBSERVED_MODE` を要求値と照合します。background完了通知が利用できる場合は、通知を受け取る実行方法で起動し、待たずに別作業へ進みます。
 
 ## model と effort
 

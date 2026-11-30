@@ -292,6 +292,12 @@ def run(args, state: State, log: RunLog) -> int:
         }, SETUP_TIMEOUT_SECONDS)
         state.set(AGENT_VERSION=(init.get("agentInfo") or {}).get("version", "unavailable"))
         session_params = {"cwd": args.cwd, "mcpServers": []}
+        if args.provider == "claude":
+            session_params["_meta"] = {
+                "claudeCode": {
+                    "options": {"settings": {"remoteControlAtStartup": False}}
+                }
+            }
         if args.resume_session_id:
             session_params["sessionId"] = args.resume_session_id
             client.call("session/load", session_params, SETUP_TIMEOUT_SECONDS)
