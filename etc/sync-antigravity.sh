@@ -7,7 +7,7 @@
 #   - $DOT_DIR/.agents/skills/
 #
 # Generated (AUTO-GENERATED, do not hand-edit):
-#   - $DOT_DIR/.gemini/config/rules/shared-agents.md
+#   - $DOT_DIR/.gemini/GEMINI.md
 #   - $DOT_DIR/.gemini/config/mcp_config.json
 #
 # Check mode (no write):
@@ -22,9 +22,8 @@ MCP_SRC="${DOT_DIR}/mcp-servers.json"
 GLOBAL_INSTRUCTIONS_SRC="${DOT_DIR}/.agents/global-instructions.md"
 GEMINI_DIR="${DOT_DIR}/.gemini"
 GEMINI_CONFIG_DIR="${GEMINI_DIR}/config"
-GEMINI_RULES_DIR="${GEMINI_CONFIG_DIR}/rules"
 GEMINI_MCP="${GEMINI_CONFIG_DIR}/mcp_config.json"
-GEMINI_RULE="${GEMINI_RULES_DIR}/shared-agents.md"
+GEMINI_RULE="${GEMINI_DIR}/GEMINI.md"
 
 CHECK_ONLY=0
 for arg in "$@"; do
@@ -64,10 +63,6 @@ reject_unsafe_target() {
 
 reject_unsafe_target "$GEMINI_RULE"
 reject_unsafe_target "$GEMINI_MCP"
-
-if [ "$CHECK_ONLY" = "0" ]; then
-  mkdir -p "$GEMINI_RULES_DIR"
-fi
 
 atomic_write() {
   local dest="$1" tmp="$2"
