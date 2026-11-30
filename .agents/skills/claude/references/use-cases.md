@@ -42,6 +42,7 @@
 
 - 親が渡す: 対象repository、比較範囲、対象版、要件・受入条件、重点観点。
 - PROMPTに含める参照資料の実体絶対path: `~/.agents/skills/code-review-guidance/SKILL.md` と `~/.agents/skills/code-review-guidance/references/result-contract.md`。評価者自身に読み込ませます。
+- plan modeの評価担当はコマンドを実行できない場合があるため、親が実行したテスト・確認の結果をPROMPTで渡します。
 - Claudeが返す: `COVERAGE` / `VERDICT`、根拠付き指摘、未確認範囲、担当外の重要事項（ある場合）。
 - 起動: 配分表の値を使い `--mode plan` にします。編集・修正は依頼しません。
 

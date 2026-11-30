@@ -42,8 +42,8 @@ def update(update_kind, **fields):
     out({"jsonrpc": "2.0", "method": "session/update",
          "params": {"sessionId": "s1", "update": {"sessionUpdate": update_kind, **fields}}})
 
-assert sys.argv[1:] == ["acp"], sys.argv
-note(event="start", cwd=os.getcwd(), autosync_skip=os.environ.get("DOTFILES_AUTOSYNC_SKIP"),
+assert sys.argv[1:3] == ["acp", "--add-dir"], sys.argv
+note(event="start", argv=sys.argv[1:], cwd=os.getcwd(), autosync_skip=os.environ.get("DOTFILES_AUTOSYNC_SKIP"),
      delegated=os.environ.get("AGY_DELEGATED_BY_RUNNER"))
 config = {"model": "gemini-4-carbon", "thought_level": "medium", "mode": "default"}
 for line in sys.stdin:
@@ -192,6 +192,9 @@ check("tool calls counted", s["run"]["tool_call_count"] == 1 and s["warnings"] =
 start = [r for r in records() if r["event"] == "start"][-1]
 check("process cwd and env", start["cwd"] == str(cwd) and start["autosync_skip"] == "1"
       and start["delegated"] is None, start)
+skills_root = str(Path(runner).absolute().parent.parent.parent)
+check("agy receives shared skills directory",
+      start["argv"] == ["acp", "--add-dir", skills_root], start["argv"])
 prompt_text = [r for r in records() if r["event"] == "prompt"][-1]["text"]
 check("delegation prefix", prompt_text.startswith("【runner から委譲された実行者")
       and prompt_text.endswith("question body\n"), prompt_text[:80])

@@ -166,6 +166,18 @@ def resolve_agy() -> str:
     return str(resolved)
 
 
+def agy_shared_skills_dirs() -> list[str]:
+    """Return existing shared-skill roots visible from the invoked runner path."""
+    invoked_root = Path(os.path.abspath(__file__)).parent.parent.parent
+    roots = []
+    if invoked_root.is_dir():
+        roots.append(str(invoked_root))
+    resolved_root = invoked_root.resolve()
+    if resolved_root != invoked_root and resolved_root.is_dir():
+        roots.append(str(resolved_root))
+    return roots
+
+
 def resolve_npx() -> str:
     command = shutil.which("npx")
     if not command:
@@ -459,9 +471,12 @@ def main(argv=None) -> int:
             if {args.session_file, meta} & set(paths.values()):
                 raise RunnerError("SESSION_FILE paths collide with RUN_ID artifacts")
         resume_id, _meta, _is_new = session_info(args.session_file, cwd, args.mode)
-        acp_cmd = ([resolve_agy(), "acp"] if args.provider == "agy" else [
-            resolve_npx(), "-y", f"{CLAUDE_ACP_PACKAGE}@{CLAUDE_ACP_VERSION}"
-        ])
+        if args.provider == "agy":
+            acp_cmd = [resolve_agy(), "acp"]
+            for skills_dir in agy_shared_skills_dirs():
+                acp_cmd.extend(["--add-dir", skills_dir])
+        else:
+            acp_cmd = [resolve_npx(), "-y", f"{CLAUDE_ACP_PACKAGE}@{CLAUDE_ACP_VERSION}"]
         prefix = (RUNNER_DELEGATION_PREFIX if args.provider == "agy"
                   else claude_runner_delegation_prefix(args.mode))
         write_exclusive(paths["PROMPT_FILE"], prefix + prompt)
