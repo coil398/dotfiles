@@ -366,7 +366,7 @@
           },
           {
             "type": "command",
-            "command": "python3 ~/.claude/hooks/delegation-scope-guard.py"
+            "command": "python3 ~/.claude/hooks/codex-skill-guard.py"
           }
         ]
       }

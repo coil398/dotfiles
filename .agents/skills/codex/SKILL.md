@@ -14,7 +14,7 @@ description: "Codex app-serverへ相談、独立レビュー、または範囲�
 ## 経路
 
 - 相談・短いレビューは `SANDBOX=read-only` で runner へ委譲します。
-- 実装は、ユーザーが Codex での実装を指定した場合、または親が Codex へ渡すと判断した場合に runner へ委譲します。`SANDBOX` は省略し、ユーザーの Codex 設定に従います。Claude の親は [implementation delegation の既定の実装担当](../delegation/references/implementation-delegation.md#既定の実装担当) に従います。
+- 実装は、ユーザーが Codex での実装を指定した場合、または親が Codex へ渡すと判断した場合に runner へ委譲します。`SANDBOX` は省略し、ユーザーの Codex 設定に従います。Claude の親は [implementation delegation の既定の実装担当](../delegation/references/implementation-delegation.md#既定の実装担当) に従います。 とくに、Luna への 1 job は 1 段（1 commit 相当の変更とその確認）に絞り、定義・設計は親が先に決め、段ごとに受け入れてから次を渡します。effort を上げて段をまとめず、原因推論や新しい計算の組み立てなど難しい作業は最初から `gpt-6.2-sol` / `high` に渡します。
 - Codex runtime では本 Skill を使いません（`etc/sync-codex.sh` が無効化します）。Codex 自身の委譲は native collaboration で行います。
 - 調査・仮説形成が主目的なら `/research` に接続します。
 - background 完了通知が利用できる場合は、親は通知を受け取る実行方法で runner を起動し、待たずに別作業へ進みます。通知がないruntimeでは、この runner script のみを実行して結果を返す最小担当へ任せても構いません。
