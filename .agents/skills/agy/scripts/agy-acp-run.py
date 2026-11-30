@@ -97,13 +97,14 @@ class AcpFailure(Exception):
 
 
 class AcpClient:
-    def __init__(self, acp_command: list[str], cwd: str, events_path: Path, log: RunLog, mode: str):
+    def __init__(self, acp_command: list[str], cwd: str, events_path: Path, log: RunLog,
+                 provider: str, mode: str):
         env = dict(os.environ)
         env.update({
             "DOTFILES_AUTOSYNC_SKIP": "1",
             "JEV_HOOKS_MODE": "off",
         })
-        if mode == "auto":
+        if provider == "agy" and mode == "auto":
             env["AGY_DELEGATED_BY_RUNNER"] = "1"
         else:
             env.pop("AGY_DELEGATED_BY_RUNNER", None)
@@ -281,7 +282,7 @@ def parse_args(argv=None):
 def run(args, state: State, log: RunLog) -> int:
     prompt = args.prompt_file.read_text(encoding="utf-8")
     acp_command = json.loads(args.acp_command)
-    client = AcpClient(acp_command, args.cwd, args.events, log, args.mode)
+    client = AcpClient(acp_command, args.cwd, args.events, log, args.provider, args.mode)
     exit_code = EXIT_PROTOCOL
     try:
         init = client.call("initialize", {

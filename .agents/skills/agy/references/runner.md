@@ -6,11 +6,11 @@
 
 | 引数 | 条件 |
 | --- | --- |
-| `--prompt-file PATH` または `--prompt TEXT` | どちらか一方。非空。既定は絶対pathのfile。runnerは先頭に委譲実行者向けの固定前置き（別AI CLI・サブエージェント・多agent機能・`agy` Skillを使わない、recallしない、commit・push・外部送信をしない、plan modeでは編集しない、自分の確認は完了まで実行する、親が監視する長時間の処理は起動を確認したら返り監視しない、大きなログは必要行に絞る）を付けて保存する |
+| `--prompt-file PATH` または `--prompt TEXT` | どちらか一方。非空。既定は絶対pathのfile。runnerは先頭に委譲実行者向けの固定前置き（別AI CLI・サブエージェント・多agent機能・`agy` Skillを使わない、recallしない、commit・push・外部送信をしない、planでは編集しない、autoでは依頼された範囲だけ編集する、自分の確認は完了まで実行する、親が監視する長時間の処理は起動を確認したら返り監視しない、大きなログは必要行に絞る）を付けて保存する |
 | `--cwd PATH` | 必須。既存directoryの絶対path。canonical化し、`agy acp` のprocess cwdと `session/new`・`session/load` の `cwd` の両方に渡す |
 | `--provider {agy,claude}` | 任意。既定は `agy`。`claude` はClaude Code ACP providerを使う |
 | `--model ID` | 必須。`agy models` にある完全なmodel id（例 `gemini-4-hydrogen-xhigh`）。`[A-Za-z0-9._-]+` |
-| `--mode {plan,auto}` | 必須。相談は `plan`、実装は `auto` |
+| `--mode {plan,auto}` | 必須。`agy` は相談に `plan`、実装に `auto`。`claude` は相談・レビューに `plan`、実装に `auto` |
 | `--effort LEVEL` | `claude` providerで必須。`low`、`medium`、`high`、`xhigh`、`max` のいずれか。`agy` providerでは指定しない |
 | `--work-dir PATH` | 必須の絶対path。無ければmode `0700` で作成。置き場は [pir2/references/sanitized-cwd.md](../../pir2/references/sanitized-cwd.md) に従い、親の `RUN_DIR` があればそれを使い、単発時は `../../pir2/scripts/reserve-run-dir.sh` で確保する |
 | `--run-id ID` | 必須。一意な `[A-Za-z0-9._-]+` |
@@ -28,7 +28,7 @@ python3 /absolute/path/.agents/skills/agy/scripts/agy-run.py \
   --run-id consult-001
 ```
 
-`claude` providerの相談では `--provider claude --model opus --effort high --mode plan` を指定します。軽い相談では `--effort medium` を使えます。`claude` providerは `--mode plan` のみを受け付け、effortの省略や他modeの指定は起動前に拒否します。`agy` providerのmodel・modeの指定方法は上記のとおりです。
+`claude` providerの相談・レビューでは `--provider claude --model opus --effort high --mode plan`、実装では `--provider claude --model sonnet --effort high --mode auto` を指定します。軽い依頼では `--effort medium` を使えます。Claude ACPの `auto` modeに対応し、`session/set_config_option` の要求値と応答値を照合します。effortの省略や `plan`・`auto` 以外のmodeは起動前に拒否します。`agy` providerのmodel・modeの指定方法は上記のとおりです。
 
 ## 起動と完了
 
@@ -48,6 +48,8 @@ helperはSIGTERM・SIGINT・SIGHUPを受けると `agy acp` を停止し、state
 `--provider claude` は `npx -y @agentclientprotocol/claude-agent-acp@0.113.0` を起動します。package versionは固定です。runnerはACPの `session/set_config_option` で要求した `model`、`effort`、`mode` を設定し、各応答の `currentValue` が要求値と一致することを確認してからpromptを送ります。不一致または現在値の欠落は実行失敗となり、promptは送信されません。
 
 Claude providerの成果物名は `claude-<RUN_ID>-` prefixを使います。JSON要約には `OBSERVED_MODEL`、`OBSERVED_EFFORT`、`OBSERVED_MODE` と `OBSERVED_SOURCE=acp.session/set_config_option` が含まれます。これらはACPの設定応答から観測した値であり、要求値の代用ではありません。
+
+`--mode plan` は相談・レビューに使い、`--mode auto` は指定範囲の実装に使います。`auto` はACP adapterの `auto` modeを指定します。permission要求は共通helperが `reject_once` で拒否し、`permission_rejected` を記録します。
 
 ## permission と mode
 
