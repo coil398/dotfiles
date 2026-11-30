@@ -469,6 +469,12 @@ assert_true "Windows shared rule is a copied file" test -f "$windows_cursor_rule
 assert_eq "Windows shared rule matches source" "$(cat "$windows_cursor_rules/shared-agents.mdc")" "$(cat "$DOT_DIR/.cursor/rules/shared-agents.mdc")"
 assert_true "Windows skill-procedure rule is a copied file" test -f "$windows_cursor_rules/skill-procedure.mdc" -a ! -L "$windows_cursor_rules/skill-procedure.mdc"
 assert_eq "Windows skill-procedure rule matches source" "$(cat "$windows_cursor_rules/skill-procedure.mdc")" "$(cat "$DOT_DIR/.cursor/rules/skill-procedure.mdc")"
+assert_true "Windows Cursor explorer agent is a copied file" \
+  test -f "$windows_cursor_profile/.cursor/agents/explorer.md" -a ! -L "$windows_cursor_profile/.cursor/agents/explorer.md"
+assert_true "Windows Cursor explorer agent matches source" \
+  cmp -s "$windows_cursor_profile/.cursor/agents/explorer.md" "$DOT_DIR/.cursor/agents/explorer.md"
+assert_true "Windows Cursor Codex skill package matches source" \
+  diff -qr "$DOT_DIR/.cursor/skills/codex" "$windows_cursor_profile/.cursor/skills/codex"
 assert_eq "Windows shared rule backup preserves prior content" "$(backup_file_count shared-agents.mdc)" "1"
 assert_eq "Windows deployment preserves unrelated rule" "$(cat "$windows_cursor_rules/user-owned.mdc")" "USER_RULE"
 windows_cursor_backups_after="$(backup_count)"
@@ -1312,6 +1318,12 @@ assert_eq "old Codex AGENTS backup preserves content" "$(cat "$integration_agent
 assert_true "Windows Cursor shared rule is an ordinary file" test -f "$integration_windows_profile/.cursor/rules/shared-agents.mdc" -a ! -L "$integration_windows_profile/.cursor/rules/shared-agents.mdc"
 assert_eq "Windows Cursor rules match source" "$(cat "$integration_windows_profile/.cursor/rules/shared-agents.mdc")" "$(cat "$DOT_DIR/.cursor/rules/shared-agents.mdc")"
 assert_true "Windows Cursor skill procedure is an ordinary file" test -f "$integration_windows_profile/.cursor/rules/skill-procedure.mdc" -a ! -L "$integration_windows_profile/.cursor/rules/skill-procedure.mdc"
+assert_true "Windows Cursor explorer agent is an ordinary file" \
+  test -f "$integration_windows_profile/.cursor/agents/explorer.md" -a ! -L "$integration_windows_profile/.cursor/agents/explorer.md"
+assert_true "Windows Cursor explorer agent matches source" \
+  cmp -s "$integration_windows_profile/.cursor/agents/explorer.md" "$DOT_DIR/.cursor/agents/explorer.md"
+assert_true "Windows Cursor Codex skill package matches source" \
+  diff -qr "$DOT_DIR/.cursor/skills/codex" "$integration_windows_profile/.cursor/skills/codex"
 assert_eq "Windows user rule is preserved" "$(cat "$integration_windows_profile/.cursor/rules/user-owned.mdc")" "user-owned Windows rule"
 assert_true "Windows Claude entry is an ordinary file" test -f "$integration_windows_profile/.claude/CLAUDE.md" -a ! -L "$integration_windows_profile/.claude/CLAUDE.md"
 assert_eq "Windows Claude entry matches source" "$(cat "$integration_windows_profile/.claude/CLAUDE.md")" "$(cat "$DOT_DIR/.claude/CLAUDE.md")"
@@ -1327,6 +1339,10 @@ for claude_file in dev-server.md subagent-permissions.md user-feedback-protocol.
 done
 assert_true "Windows Claude Codex wrapper matches source" \
   cmp -s "$integration_windows_profile/.claude/skills/codex/SKILL.md" "$DOT_DIR/.claude/skills/codex/SKILL.md"
+assert_true "Windows Claude agy wrapper is an ordinary file" \
+  test -f "$integration_windows_profile/.claude/skills/agy/SKILL.md" -a ! -L "$integration_windows_profile/.claude/skills/agy/SKILL.md"
+assert_true "Windows Claude agy wrapper matches source" \
+  cmp -s "$integration_windows_profile/.claude/skills/agy/SKILL.md" "$DOT_DIR/.claude/skills/agy/SKILL.md"
 assert_true "existing Windows Claude skills junction remains" \
   test -L "$integration_windows_profile/.claude/skills" -a "$integration_windows_profile/.claude/skills" -ef "$windows_claude_skills_target"
 assert_eq "existing Windows Claude skills junction content remains" \
@@ -1334,7 +1350,7 @@ assert_eq "existing Windows Claude skills junction content remains" \
 assert_true "Windows shared AGENTS is an ordinary file" test -f "$integration_windows_profile/.agents/AGENTS.md" -a ! -L "$integration_windows_profile/.agents/AGENTS.md"
 assert_eq "Windows shared AGENTS matches source" "$(cat "$integration_windows_profile/.agents/AGENTS.md")" "$(cat "$DOT_DIR/.agents/global-instructions.md")"
 assert_eq "Windows shared skill remains untouched" "$(cat "$integration_windows_profile/.agents/skills/existing/SKILL.md")" "existing Windows shared skill"
-for package in delegation pir2 reviewer code-review-guidance instruction-refactor ai-ltm field-notes research codex deepthink logging; do
+for package in delegation pir2 reviewer code-review-guidance instruction-refactor ai-ltm field-notes research codex deepthink logging agy; do
   if diff -qr "$DOT_DIR/.agents/skills/$package" "$integration_windows_profile/.agents/skills/$package" >/dev/null 2>&1; then
     ok "Windows shared skill package matches source: $package"
   else

@@ -9,6 +9,8 @@ disable-model-invocation: true
 
 読みにくい日本語を Gemini 3.8 Flash で一度だけ書き直します。モデルへの問い合わせは [agy の runner](../agy/references/runner.md) を plan mode で使います。親は原文と書き直しを比べ、意味の取り違えがないかを確認します。
 
+runner から委譲され、runner の前置きで他の AI CLI の起動を禁じられた実行者はこの Skill を使わず、必要な書き直しは親が行います。
+
 同じターンに質問がある場合は、答えの草稿を内部で作り、その草稿を対象文にする。会話全体は送らない。
 
 ## 手順
