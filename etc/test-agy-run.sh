@@ -122,7 +122,8 @@ def update(update_kind, **fields):
          "params": {"sessionId": "s1", "update": {"sessionUpdate": update_kind, **fields}}})
 
 assert sys.argv[1:] == ["-y", "@agentclientprotocol/claude-agent-acp@0.113.0"], sys.argv
-note(event="claude_start", argv=sys.argv[1:], cwd=os.getcwd())
+note(event="claude_start", argv=sys.argv[1:], cwd=os.getcwd(),
+     delegated=os.environ.get("AGY_DELEGATED_BY_RUNNER"))
 config = {"model": "default", "effort": "default", "mode": "auto"}
 for line in sys.stdin:
     message = json.loads(line)
@@ -264,8 +265,29 @@ check("claude config order", claude_config_ids == ["model", "effort", "mode"]
 claude_prompt = [r for r in records() if r.get("event") == "claude_prompt"][-1]["text"]
 check("claude prefix and artifacts", claude_prompt.startswith("【runner から委譲された実行者")
       and "Agent tool・サブエージェント・Task を起動しない" in claude_prompt
+      and "codex・agy・claude など別 AI CLI" in claude_prompt
       and len([p for p in work.iterdir() if p.name.startswith("claude-claude-ok-")]) == 9,
       claude_prompt[:120])
+
+# Claude auto mode configures ACP auto and receives the implementation prefix without agy delegation env.
+code, s = run("claude-auto", "--provider", "claude", "--effort", "high",
+              mode="auto", model="sonnet")
+check("claude auto completes", code == 0 and s["wait_status"] == "completed"
+      and s["OBSERVED_MODEL"] == "sonnet" and s["OBSERVED_EFFORT"] == "high"
+      and s["OBSERVED_MODE"] == "auto", s)
+claude_auto_requests = [r for r in records() if r.get("event") == "claude_request"]
+claude_auto_modes = [r["params"]["value"] for r in claude_auto_requests
+                     if r["method"] == "session/set_config_option"
+                     and r["params"]["configId"] == "mode"]
+claude_auto_prompt = [r for r in records() if r.get("event") == "claude_prompt"][-1]["text"]
+claude_auto_start = [r for r in records() if r.get("event") == "claude_start"][-1]
+check("claude auto mode and prefix", claude_auto_modes[-1:] == ["auto"]
+      and "依頼で指定された範囲のファイルだけを編集し、commit・push・stage はしないでください。"
+      in claude_auto_prompt
+      and "plan mode のため workspace のファイルを編集せず" not in claude_auto_prompt,
+      claude_auto_prompt[:250])
+check("claude auto omits agy delegated env", claude_auto_start["delegated"] is None,
+      claude_auto_start)
 
 # 10. A config mismatch fails before sending a prompt.
 before_prompts = len([r for r in records() if r.get("event") == "claude_prompt"])
@@ -292,8 +314,9 @@ def rejected_before_launch(run_id, *extra, mode="plan", model="opus"):
     return code == 2 and result["wait_status"] == "invocation_error" and before == after, result
 
 check("claude effort required", rejected_before_launch("claude-no-effort", "--provider", "claude")[0])
-check("claude plan only", rejected_before_launch("claude-auto", "--provider", "claude",
-      "--effort", "high", mode="auto")[0])
+check("claude rejects modes outside plan and auto",
+      rejected_before_launch("claude-invalid-mode", "--provider", "claude",
+                             "--effort", "high", mode="read-only")[0])
 code, result = run("agy-effort-invalid", "--effort", "high")
 check("agy rejects effort", code == 2 and result["wait_status"] == "invocation_error", result)
 print("ALL PASS")

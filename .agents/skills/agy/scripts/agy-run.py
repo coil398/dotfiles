@@ -48,13 +48,19 @@ RUNNER_DELEGATION_PREFIX = """【runner から委譲された実行者として�
 --- runner からの依頼 ---
 """
 
-CLAUDE_RUNNER_DELEGATION_PREFIX = """【runner から委譲された実行者としての実行条件】
+def claude_runner_delegation_prefix(mode: str) -> str:
+    mode_instruction = (
+        "plan mode のため workspace のファイルを編集せず、回答を本文で返してください。"
+        if mode == "plan" else
+        "依頼で指定された範囲のファイルだけを編集し、commit・push・stage はしないでください。"
+    )
+    return f"""【runner から委譲された実行者としての実行条件】
 この依頼では、あなた自身が回答・実装を完了してください。
 - Agent tool・サブエージェント・Task を起動しないでください。
-- codex・agy・claude-acp など別 AI CLI を起動する Skill を使わないでください。
+- codex・agy・claude など別 AI CLI を起動する Skill を使わないでください。
 - ai-ltm を含む記憶の recall を開始しないでください。
 - commit・push・外部送信・本番操作をしないでください。
-- plan mode のため workspace のファイルを編集せず、回答を本文で返してください。
+- {mode_instruction}
 - 自分の変更の確認（テスト・ビルド・lint など完了条件に含まれるもの）は、完了まで実行して結果を見てください。
 - 親が監視する長時間の処理（パイプラインの試走、外部ジョブ、常駐プロセスなど完了条件に含まれないもの）は、起動を確認したら返り、sleep・poll・wait で監視しないでください。
 - 大きなログや出力は全体を読まず、必要な行だけ確認してください。
@@ -200,8 +206,6 @@ def validate(args) -> tuple[str, str]:
     if args.provider == "claude":
         if args.effort is None:
             raise RunnerError("--effort is required when --provider claude")
-        if args.mode != "plan":
-            raise RunnerError("--provider claude only supports --mode plan")
     elif args.effort is not None:
         raise RunnerError("--effort is only supported when --provider claude")
     if not RUN_ID_RE.fullmatch(args.run_id):
@@ -458,7 +462,8 @@ def main(argv=None) -> int:
         acp_cmd = ([resolve_agy(), "acp"] if args.provider == "agy" else [
             resolve_npx(), "-y", f"{CLAUDE_ACP_PACKAGE}@{CLAUDE_ACP_VERSION}"
         ])
-        prefix = RUNNER_DELEGATION_PREFIX if args.provider == "agy" else CLAUDE_RUNNER_DELEGATION_PREFIX
+        prefix = (RUNNER_DELEGATION_PREFIX if args.provider == "agy"
+                  else claude_runner_delegation_prefix(args.mode))
         write_exclusive(paths["PROMPT_FILE"], prefix + prompt)
         write_exclusive(paths["STDERR_FILE"], "")
         write_exclusive(paths["RUN_LOG_FILE"], "")
