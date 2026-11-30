@@ -45,7 +45,7 @@ helperはSIGTERM・SIGINT・SIGHUPを受けると `agy acp` を停止し、state
 
 ## Claude ACP provider
 
-`--provider claude` は `npx -y @agentclientprotocol/claude-agent-acp@0.113.0` を起動します。package versionは固定です。Claude Codeは共有skills directoryを承認なしで読めるため、agy用の `--add-dir` は付けません。runnerはACPの `session/set_config_option` で要求した `model`、`effort`、`mode` を設定し、各応答の `currentValue` が要求値と一致することを確認してからpromptを送ります。不一致または現在値の欠落は実行失敗となり、promptは送信されません。
+`--provider claude` は `npx -y @agentclientprotocol/claude-agent-acp@0.113.0` を起動します。package versionは固定です。Claude Codeは共有skills directoryを承認なしで読めるため、agy用の `--add-dir` は付けません。`session/new` と `session/load` では起動時のRemote Control session作成を無効にします。runnerはACPの `session/set_config_option` で要求した `model`、`effort`、`mode` を設定し、各応答の `currentValue` が要求値と一致することを確認してからpromptを送ります。不一致または現在値の欠落は実行失敗となり、promptは送信されません。
 
 Claude providerの成果物名は `claude-<RUN_ID>-` prefixを使います。JSON要約には `OBSERVED_MODEL`、`OBSERVED_EFFORT`、`OBSERVED_MODE` と `OBSERVED_SOURCE=acp.session/set_config_option` が含まれます。これらはACPの設定応答から観測した値であり、要求値の代用ではありません。
 

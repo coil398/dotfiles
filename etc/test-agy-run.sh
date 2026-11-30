@@ -197,6 +197,7 @@ check("agy receives shared skills directory",
       start["argv"] == ["acp", "--add-dir", skills_root], start["argv"])
 prompt_text = [r for r in records() if r["event"] == "prompt"][-1]["text"]
 check("delegation prefix", prompt_text.startswith("【runner から委譲された実行者")
+      and "plan mode を終了しないでください（`exit_plan_mode` を呼ばない）。" in prompt_text
       and prompt_text.endswith("question body\n"), prompt_text[:80])
 artifacts = [p.name for p in work.iterdir() if p.name.startswith("agy-one-")]
 check("artifacts", len(artifacts) == 9, sorted(artifacts))
@@ -265,6 +266,12 @@ claude_config_ids = [r["params"]["configId"] for r in claude_request_records
                      if r["method"] == "session/set_config_option"]
 check("claude config order", claude_config_ids == ["model", "effort", "mode"]
       and "session/set_model" not in claude_requests, claude_request_records)
+claude_session_new = next(r["params"] for r in claude_request_records
+                          if r["method"] == "session/new")
+check("claude disables Remote Control at startup",
+      claude_session_new.get("_meta") == {
+          "claudeCode": {"options": {"settings": {"remoteControlAtStartup": False}}}
+      }, claude_session_new)
 claude_prompt = [r for r in records() if r.get("event") == "claude_prompt"][-1]["text"]
 check("claude prefix and artifacts", claude_prompt.startswith("【runner から委譲された実行者")
       and "Agent tool・サブエージェント・Task を起動しない" in claude_prompt
