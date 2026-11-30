@@ -18,12 +18,12 @@ existing changes.
 
 ## Conditional References
 
-These documents are generated next to this file under `~/.codex/`:
+These documents are generated next to this file under the effective `CODEX_HOME` directory (`~/.codex` when `CODEX_HOME` is unset):
 
 - After a concrete user correction reveals a reusable rule, read
-  `~/.codex/user-feedback-protocol.md` and record it in the right source.
-- When starting or operating an HMR dev server, read `~/.codex/dev-server.md`.
-- When you are the root agent and plan to start child agents, read `~/.codex/root-delegation.md` first.
+  `user-feedback-protocol.md` from the effective `CODEX_HOME` directory and record it in the right source.
+- When starting or operating an HMR dev server, read `dev-server.md` from the effective `CODEX_HOME` directory.
+- When you are the root agent and plan to start child agents, read `root-delegation.md` from the effective `CODEX_HOME` directory first.
 
 ## OpenAI Specifications
 

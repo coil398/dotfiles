@@ -26,7 +26,7 @@ else
   bad "sync-antigravity --check"
 fi
 
-RULE="${DOT_DIR}/.gemini/config/rules/shared-agents.md"
+RULE="${DOT_DIR}/.gemini/GEMINI.md"
 MCP="${DOT_DIR}/.gemini/config/mcp_config.json"
 HOOKS="${DOT_DIR}/.gemini/config/hooks.json"
 SCRIPT="${DOT_DIR}/.gemini/config/scripts/permission-launcher.sh"
@@ -104,13 +104,18 @@ fi
 
 # --- E2. Antigravity-only plugins ---
 AGY_PLUGIN="${DOT_DIR}/.gemini/config/plugins/dotfiles"
-for agy_skill in agy-coding codex claude; do
+for agy_skill in codex claude; do
   if [ -f "${AGY_PLUGIN}/plugin.json" ] && [ -f "${AGY_PLUGIN}/skills/${agy_skill}/SKILL.md" ]; then
     ok "${agy_skill} plugin skill present"
   else
     bad "${agy_skill} plugin skill missing"
   fi
 done
+if [ -f "${AGY_PLUGIN}/rules/AGENTS.md" ]; then
+  ok "plugin native rules present"
+else
+  bad "plugin native rules missing"
+fi
 if command -v jq >/dev/null 2>&1   && jq -e '.name == "dotfiles"' "${AGY_PLUGIN}/plugin.json" >/dev/null; then
   ok "dotfiles plugin manifest"
 else
@@ -119,7 +124,7 @@ fi
 
 # --- F. sync publication guards on a private repository fixture ---
 sync_fixture="${WORK}/sync-fixture"
-mkdir -p "$sync_fixture/etc" "$sync_fixture/.gemini/config/rules" "$sync_fixture/.agents"
+mkdir -p "$sync_fixture/etc" "$sync_fixture/.gemini/config" "$sync_fixture/.agents"
 cp "${SCRIPT_DIR}/sync-antigravity.sh" "$sync_fixture/etc/sync-antigravity.sh"
 printf '%s\n' '{"mcpServers":{}}' >"$sync_fixture/mcp-servers.json"
 printf '%s\n' '# private project AGENTS must stay local' >"$sync_fixture/AGENTS.md"
@@ -131,7 +136,7 @@ else
   bad "sync-antigravity private fixture generation"
 fi
 
-sync_rule="${sync_fixture}/.gemini/config/rules/shared-agents.md"
+sync_rule="${sync_fixture}/.gemini/GEMINI.md"
 if grep -Fq 'antigravity source sentinel' "$sync_rule" \
   && ! grep -Fq 'private project AGENTS must stay local' "$sync_rule"; then
   ok "fixture embeds global source and excludes project AGENTS.md"

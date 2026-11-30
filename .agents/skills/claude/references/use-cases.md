@@ -6,6 +6,7 @@
 
 | 用途 | 目的 |
 |---|---|
+| [熟考](#熟考) | deepthink の熟考担当を Claude Code で起動する |
 | [一般相談・第二意見](#一般相談第二意見) | 明確な問いに根拠付きで回答する |
 | [独立レビュー](#独立レビュー) | 差分を要件・実装の両面から独立評価する |
 | [前提検証・反証](#前提検証反証) | 方針や仮説の盲点を反証する |
@@ -15,10 +16,17 @@
 
 | 用途 | model | effort | mode |
 |---|---|---|---|
+| 熟考 | `fable` | `high` | `plan` |
 | 一般相談・第二意見 | `opus` | `high`（軽い相談は`medium`） | `plan` |
 | 独立レビュー | `opus` | `high` | `plan` |
 | 前提検証・反証 | `opus` | `high` | `plan` |
 | 範囲を決めた実装 | `sonnet`（難所・高リスクは`opus`） | `high` | `auto` |
+
+## 熟考
+
+`deepthink` の熟考担当として使います。手順・framing・返却は `deepthink` 側が持ち、この用途は起動経路だけを与えます。
+
+- 起動: 配分表の値を使い `--mode plan` にします。
 
 ## 一般相談・第二意見
 
@@ -34,6 +42,7 @@
 
 - 親が渡す: 対象repository、比較範囲、対象版、要件・受入条件、重点観点。
 - PROMPTに含める参照資料の実体絶対path: `~/.agents/skills/code-review-guidance/SKILL.md` と `~/.agents/skills/code-review-guidance/references/result-contract.md`。評価者自身に読み込ませます。
+- plan modeの評価担当はコマンドを実行できない場合があるため、親が実行したテスト・確認の結果をPROMPTで渡します。
 - Claudeが返す: `COVERAGE` / `VERDICT`、根拠付き指摘、未確認範囲、担当外の重要事項（ある場合）。
 - 起動: 配分表の値を使い `--mode plan` にします。編集・修正は依頼しません。
 

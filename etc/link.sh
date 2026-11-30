@@ -225,6 +225,14 @@ remove_link_if_points_to_source() {
     [ -L "$remove_target" ] || return 0
 
     remove_raw="$(readlink "$remove_target" 2>/dev/null)" || return 0
+    if [ "$remove_raw" = "$remove_source" ]; then
+        if ! remove_link "$remove_target"; then
+            echo "[link.sh] error: failed to remove obsolete managed link: $remove_target" >&2
+            return 1
+        fi
+        echo "[link.sh] removed obsolete managed link '$remove_target'"
+        return 0
+    fi
     case "$remove_raw" in
         /*) remove_candidate="$remove_raw" ;;
         *) remove_candidate="$(dirname "$remove_target")/$remove_raw" ;;
@@ -793,8 +801,10 @@ windows_userprofile_path() {
 }
 
 deploy_windows_cursor_rules() {
-    local windows_profile="$1" windows_rules rule
+    local windows_profile="$1" windows_rules windows_agents windows_skills rule
     windows_rules="$windows_profile/.cursor/rules"
+    windows_agents="$windows_profile/.cursor/agents"
+    windows_skills="$windows_profile/.cursor/skills"
     if ! mkdir -p "$windows_rules"; then
         echo "[link.sh] error: failed to create Windows Cursor rules directory: $windows_rules" >&2
         return 1
@@ -808,6 +818,12 @@ deploy_windows_cursor_rules() {
             return 1
         fi
     done
+    if ! materialize_managed_file "$DOT_DIRECTORY/.cursor/agents/explorer.md" "$windows_agents/explorer.md" "Windows Cursor explorer agent"; then
+        return 1
+    fi
+    if ! materialize_cursor_skill "$DOT_DIRECTORY/.cursor/skills/codex" "$windows_skills/codex"; then
+        return 1
+    fi
 }
 
 deploy_windows_claude_instructions() {
@@ -839,7 +855,10 @@ deploy_windows_claude_instructions() {
     if ! materialize_managed_file "$DOT_DIRECTORY/.claude/skills/codex/SKILL.md" "$windows_claude_dir/skills/codex/SKILL.md" "Windows Claude Codex skill"; then
         return 1
     fi
-    for package in delegation pir2 epic ir debug research reviewer tester deepplan deepthink brainstorm chat review-pr sentinel-review walkthrough writing-plan code-review-guidance directed-task-execution; do
+    if ! materialize_managed_file "$DOT_DIRECTORY/.claude/skills/agy/SKILL.md" "$windows_claude_dir/skills/agy/SKILL.md" "Windows Claude agy skill"; then
+        return 1
+    fi
+    for package in delegation pir2 epic ir debug research reviewer tester deepplan deepthink brainstorm chat review-pr sentinel-review walkthrough writing-plan code-review-guidance directed-task-execution agy; do
         if ! materialize_cursor_skill "$DOT_DIRECTORY/.claude/skills/$package" "$windows_claude_dir/skills/$package"; then
             return 1
         fi
@@ -864,7 +883,7 @@ deploy_windows_shared_skills() {
     # Install the complete packages directly named by the common instructions
     # or Windows Claude entry. Copy each package so its referenced files remain
     # reachable; leave profile-only skill packages untouched.
-    for package in delegation pir2 reviewer code-review-guidance instruction-refactor ai-ltm field-notes research codex deepthink logging; do
+    for package in delegation pir2 reviewer code-review-guidance instruction-refactor ai-ltm field-notes research codex deepthink logging agy; do
         source="$DOT_DIRECTORY/.agents/skills/$package"
         if [ ! -f "$source/SKILL.md" ]; then
             echo "[link.sh] error: required shared skill source is missing: $source/SKILL.md" >&2
@@ -1076,7 +1095,10 @@ deploy_global_instructions() {
         echo "[link.sh] error: sync-antigravity.sh failed; refusing to deploy global instructions" >&2
         return 1
     fi
-    if ! link_file "$DOT_DIRECTORY/.gemini/config/rules/shared-agents.md" "$HOME/.gemini/config/rules/shared-agents.md"; then
+    if ! remove_link_if_points_to_source "$DOT_DIRECTORY/.gemini/config/rules/shared-agents.md" "$HOME/.gemini/config/rules/shared-agents.md"; then
+        return 1
+    fi
+    if ! link_file "$DOT_DIRECTORY/.gemini/GEMINI.md" "$HOME/.gemini/GEMINI.md"; then
         echo "[link.sh] error: Antigravity global instructions deployment failed" >&2
         return 1
     fi
@@ -1203,6 +1225,13 @@ deploy_gemini_runtime() {
 
     if ! mkdir -p "$HOME/.gemini/config"; then
         echo "[link.sh] error: failed to create Gemini config directory: $HOME/.gemini/config" >&2
+        return 1
+    fi
+    if ! remove_link_if_points_to_source "$DOT_DIRECTORY/.gemini/config/rules/shared-agents.md" "$HOME/.gemini/config/rules/shared-agents.md"; then
+        return 1
+    fi
+    if ! link_file "$DOT_DIRECTORY/.gemini/GEMINI.md" "$HOME/.gemini/GEMINI.md"; then
+        echo "[link.sh] error: Gemini global instructions deployment failed" >&2
         return 1
     fi
     if [ -d "$DOT_DIRECTORY/.gemini/config/rules" ]; then

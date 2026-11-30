@@ -40,7 +40,7 @@ RUNNER_DELEGATION_PREFIX = """【runner から委譲された実行者として�
 - 別のAI CLI、サブエージェント、`/teamwork`・`/boost`・`/goal`・`/schedule` などの多agent・常駐機能、`agy` Skill を使わないでください。
 - ai-ltm を含む記憶の recall を開始しないでください。
 - commit・push・外部送信・本番操作をしないでください。
-- plan mode の依頼では workspace のファイルを編集せず、回答を本文で返してください。
+- plan mode の依頼では workspace のファイルを編集せず、回答を本文で返してください。plan mode を終了しないでください（`exit_plan_mode` を呼ばない）。
 - 自分の変更の確認（テスト・ビルド・lint など完了条件に含まれるもの）は、完了まで実行して結果を見てください。
 - 親が監視する長時間の処理（パイプラインの試走、外部ジョブ、常駐プロセスなど完了条件に含まれないもの）は、起動を確認したら返り、sleep・poll・wait で監視しないでください。
 - 大きなログや出力は全体を読まず、必要な行だけ確認してください。
@@ -164,6 +164,18 @@ def resolve_agy() -> str:
         raise RunnerError("resolved agy CLI path must not be inside the current working directory",
                           EXIT_AGY_MISSING)
     return str(resolved)
+
+
+def agy_shared_skills_dirs() -> list[str]:
+    """Return existing shared-skill roots visible from the invoked runner path."""
+    invoked_root = Path(os.path.abspath(__file__)).parent.parent.parent
+    roots = []
+    if invoked_root.is_dir():
+        roots.append(str(invoked_root))
+    resolved_root = invoked_root.resolve()
+    if resolved_root != invoked_root and resolved_root.is_dir():
+        roots.append(str(resolved_root))
+    return roots
 
 
 def resolve_npx() -> str:
@@ -459,9 +471,12 @@ def main(argv=None) -> int:
             if {args.session_file, meta} & set(paths.values()):
                 raise RunnerError("SESSION_FILE paths collide with RUN_ID artifacts")
         resume_id, _meta, _is_new = session_info(args.session_file, cwd, args.mode)
-        acp_cmd = ([resolve_agy(), "acp"] if args.provider == "agy" else [
-            resolve_npx(), "-y", f"{CLAUDE_ACP_PACKAGE}@{CLAUDE_ACP_VERSION}"
-        ])
+        if args.provider == "agy":
+            acp_cmd = [resolve_agy(), "acp"]
+            for skills_dir in agy_shared_skills_dirs():
+                acp_cmd.extend(["--add-dir", skills_dir])
+        else:
+            acp_cmd = [resolve_npx(), "-y", f"{CLAUDE_ACP_PACKAGE}@{CLAUDE_ACP_VERSION}"]
         prefix = (RUNNER_DELEGATION_PREFIX if args.provider == "agy"
                   else claude_runner_delegation_prefix(args.mode))
         write_exclusive(paths["PROMPT_FILE"], prefix + prompt)
