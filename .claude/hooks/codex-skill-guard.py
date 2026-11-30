@@ -81,11 +81,13 @@ def starts_codex_run(words: list[str]) -> bool:
 
 
 def skill_loaded_after_compaction(path: str) -> bool:
-    try:
-        with open(path, encoding="utf-8") as transcript:
-            records = [json.loads(line) for line in transcript if line.strip()]
-    except (OSError, UnicodeError, json.JSONDecodeError):
-        raise
+    records = []
+    with open(path, encoding="utf-8", errors="replace") as transcript:
+        for line in transcript:
+            try:
+                records.append(json.loads(line))
+            except json.JSONDecodeError:
+                continue  # 書き込み途中の最後の行など
     last_boundary = -1
     for index, record in enumerate(records):
         if not isinstance(record, dict):
@@ -137,7 +139,7 @@ def main() -> None:
         sys.exit(2)
     try:
         loaded = skill_loaded_after_compaction(transcript_path)
-    except (OSError, UnicodeError, json.JSONDecodeError) as error:
+    except OSError as error:
         print(f"codex-skill-guard: transcript を読み込めません: {error}。{MESSAGE}", file=sys.stderr)
         sys.exit(2)
     if not loaded:
