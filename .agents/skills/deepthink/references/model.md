@@ -1,28 +1,20 @@
 # Deepthink 熟考担当のモデル指定
 
-熟考・統合・十分性確認の担当は、runtime の入口が定める既定モデルに従う。ユーザーがモデルを名前で指定した場合はその指定を優先し、該当runtimeの表にある識別子で起動する。runtime固有の起動方法は各入口に置く。熟考を親の直接回答だけで完了させない。
+熟考・統合・十分性確認の担当は Fable を使います。runtime固有の起動方法は各入口に置きます。熟考を親の直接回答だけで完了させません。
 
-## ユーザーが Fable を指定したとき
+## 起動方法
 
 | 実行環境 | 起動時の指定 |
 |---|---|
 | Claude Code | Agent tool の `model` に `fable`（Agent tool はエイリアスだけを受理する） |
 | Cursor | 標準Task（`subagent_type: "generalPurpose"`）の `model` に `claude-fable-5-2-high`。`[effort=…]` は Task が拒否するので使わない |
-| その他 | その環境が公開する正式な識別子へ明示的に対応付ける。未確認の別名は使わない |
-
-## ユーザーが Opus 5.5 を指定したとき（`--opus-panel` を含む）
-
-| 実行環境 | 起動時の指定 |
-|---|---|
-| Claude Code | Agent tool の `model` に `opus` |
-| Cursor | 標準Task（`subagent_type: "generalPurpose"`）の `model` に `claude-opus-5-5-medium`。`[effort=…]` は使わない |
-| その他 | その環境が公開する正式な識別子へ明示的に対応付ける。未確認の別名は使わない |
+| それ以外（Codex、Antigravity など） | 共有 `claude` Skill の「熟考」用途から Claude Code を ACP 経由で起動する。model・effort は同Skillの配分表に従う |
 
 ## 確認と失敗時
 
-- Claude Code 以外では短名や旧版を使わない。指定したモデルが受理され、担当がそのモデルで動いたことを起動結果で確認する。Claude Code ではエイリアスの解決先が変わりうるため、担当の transcript に記録された model で確認し、effort は runtime のモデル別設定に従う。Cursor の推論量はモデル ID に含まれ、`[effort=…]` では渡さない
-- ユーザーが指定したモデルが受理されなかった場合は、親の直接回答、別方式、別モデルへ黙って切り替えず、`INCOMPLETE` として理由と再開条件を返す
+- Fable が受理され、担当がそのモデルで動いたことを起動結果で確認する。Claude Code ではエイリアスの解決先が変わりうるため、担当の transcript に記録された model で確認し、effort は runtime のモデル別設定に従う。Cursor の推論量はモデル ID に含まれ、`[effort=…]` では渡さない
+- Fable が受理されなかった場合、または担当が途中終了した場合は、別modelへ黙って切り替えず、`INCOMPLETE` として理由と再開条件を返す
 
 ## 方式
 
-熟考方式の `single` は選定したモデルの独立コンテキスト 1 つ、`panel` は複数の独立コンテキストを意味する。`single` では担当を 1 体、`panel` では必要な数の担当を、いずれも同じモデルで起動する。担当の失敗を別方式や別モデルで隠さず、親が再実行の要否を判断する。
+熟考方式の `single` はFableの独立コンテキスト1つ、`panel` は複数の独立コンテキストを意味する。`single` では担当を1体、`panel` では必要な数の担当を起動します。担当の失敗を別方式や別modelで隠さず、親が再実行の要否を判断します。

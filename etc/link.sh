@@ -225,6 +225,14 @@ remove_link_if_points_to_source() {
     [ -L "$remove_target" ] || return 0
 
     remove_raw="$(readlink "$remove_target" 2>/dev/null)" || return 0
+    if [ "$remove_raw" = "$remove_source" ]; then
+        if ! remove_link "$remove_target"; then
+            echo "[link.sh] error: failed to remove obsolete managed link: $remove_target" >&2
+            return 1
+        fi
+        echo "[link.sh] removed obsolete managed link '$remove_target'"
+        return 0
+    fi
     case "$remove_raw" in
         /*) remove_candidate="$remove_raw" ;;
         *) remove_candidate="$(dirname "$remove_target")/$remove_raw" ;;
@@ -1076,7 +1084,10 @@ deploy_global_instructions() {
         echo "[link.sh] error: sync-antigravity.sh failed; refusing to deploy global instructions" >&2
         return 1
     fi
-    if ! link_file "$DOT_DIRECTORY/.gemini/config/rules/shared-agents.md" "$HOME/.gemini/config/rules/shared-agents.md"; then
+    if ! remove_link_if_points_to_source "$DOT_DIRECTORY/.gemini/config/rules/shared-agents.md" "$HOME/.gemini/config/rules/shared-agents.md"; then
+        return 1
+    fi
+    if ! link_file "$DOT_DIRECTORY/.gemini/GEMINI.md" "$HOME/.gemini/GEMINI.md"; then
         echo "[link.sh] error: Antigravity global instructions deployment failed" >&2
         return 1
     fi
@@ -1203,6 +1214,13 @@ deploy_gemini_runtime() {
 
     if ! mkdir -p "$HOME/.gemini/config"; then
         echo "[link.sh] error: failed to create Gemini config directory: $HOME/.gemini/config" >&2
+        return 1
+    fi
+    if ! remove_link_if_points_to_source "$DOT_DIRECTORY/.gemini/config/rules/shared-agents.md" "$HOME/.gemini/config/rules/shared-agents.md"; then
+        return 1
+    fi
+    if ! link_file "$DOT_DIRECTORY/.gemini/GEMINI.md" "$HOME/.gemini/GEMINI.md"; then
+        echo "[link.sh] error: Gemini global instructions deployment failed" >&2
         return 1
     fi
     if [ -d "$DOT_DIRECTORY/.gemini/config/rules" ]; then
