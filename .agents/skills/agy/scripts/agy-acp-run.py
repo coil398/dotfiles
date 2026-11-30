@@ -97,7 +97,7 @@ class AcpFailure(Exception):
 
 
 class AcpClient:
-    def __init__(self, agy_cmd: str, cwd: str, events_path: Path, log: RunLog, mode: str):
+    def __init__(self, acp_command: list[str], cwd: str, events_path: Path, log: RunLog, mode: str):
         env = dict(os.environ)
         env.update({
             "DOTFILES_AUTOSYNC_SKIP": "1",
@@ -108,7 +108,7 @@ class AcpClient:
         else:
             env.pop("AGY_DELEGATED_BY_RUNNER", None)
         self.proc = subprocess.Popen(
-            [agy_cmd, "acp"], cwd=cwd, env=env, text=True, encoding="utf-8",
+            acp_command, cwd=cwd, env=env, text=True, encoding="utf-8",
             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=sys.stderr,
         )
         self.log = log
@@ -210,14 +210,22 @@ class AcpClient:
                     "error": {"code": -32601, "message": f"method not supported by runner: {method}"}})
 
     def _notification(self, message: dict) -> None:
+        if message.get("method") == "current_mode_update":
+            params = message.get("params") or {}
+            if params.get("currentModeId") is not None:
+                self.observed["mode"] = str(params["currentModeId"])
+            return
         if message.get("method") != "session/update":
             return
         update = (message.get("params") or {}).get("update") or {}
         kind = update.get("sessionUpdate")
+        if kind == "current_mode_update" and update.get("currentModeId") is not None:
+            self.observed["mode"] = str(update["currentModeId"])
+            return
         if kind == "config_option_update":
             options = update.get("configOptions") or []
             for option in options if isinstance(options, list) else []:
-                if option.get("id") in ("model", "thought_level", "mode"):
+                if option.get("id") in ("model", "thought_level", "effort", "mode"):
                     self.observed[option["id"]] = str(option.get("currentValue"))
             return
         if not self.prompt_sent:
@@ -253,9 +261,11 @@ class AcpClient:
 
 def parse_args(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--agy-cmd", required=True)
+    parser.add_argument("--provider", required=True, choices=("agy", "claude"))
+    parser.add_argument("--acp-command", required=True)
     parser.add_argument("--cwd", required=True)
     parser.add_argument("--model", required=True)
+    parser.add_argument("--effort", choices=("low", "medium", "high", "xhigh", "max"))
     parser.add_argument("--mode", required=True, choices=("plan", "auto"))
     parser.add_argument("--prompt-file", required=True, type=Path)
     parser.add_argument("--events", required=True, type=Path)
@@ -270,7 +280,8 @@ def parse_args(argv=None):
 
 def run(args, state: State, log: RunLog) -> int:
     prompt = args.prompt_file.read_text(encoding="utf-8")
-    client = AcpClient(args.agy_cmd, args.cwd, args.events, log, args.mode)
+    acp_command = json.loads(args.acp_command)
+    client = AcpClient(acp_command, args.cwd, args.events, log, args.mode)
     exit_code = EXIT_PROTOCOL
     try:
         init = client.call("initialize", {
@@ -292,10 +303,25 @@ def run(args, state: State, log: RunLog) -> int:
         state.set(SESSION_ID=session_id, SESSION_ACTION="load" if args.resume_session_id else "new")
         log.event("session_ready", session_id=session_id,
                   action="load" if args.resume_session_id else "new")
-        client.call("session/set_model", {"sessionId": session_id, "modelId": args.model},
-                    SETUP_TIMEOUT_SECONDS)
-        client.call("session/set_mode", {"sessionId": session_id, "modeId": args.mode},
-                    SETUP_TIMEOUT_SECONDS)
+        if args.provider == "agy":
+            client.call("session/set_model", {"sessionId": session_id, "modelId": args.model},
+                        SETUP_TIMEOUT_SECONDS)
+            client.call("session/set_mode", {"sessionId": session_id, "modeId": args.mode},
+                        SETUP_TIMEOUT_SECONDS)
+        else:
+            for config_id, value in (("model", args.model), ("effort", args.effort),
+                                     ("mode", args.mode)):
+                result = client.call("session/set_config_option", {
+                    "sessionId": session_id, "configId": config_id, "value": value,
+                }, SETUP_TIMEOUT_SECONDS)
+                options = result.get("configOptions") or []
+                observed = next((option.get("currentValue") for option in options
+                                 if option.get("id") == config_id), None)
+                if observed is None:
+                    raise AcpFailure(f"{config_id} config option response did not include currentValue")
+                client.observed[config_id] = str(observed)
+                if str(observed) != value:
+                    raise AcpFailure(f"{config_id} config option mismatch: requested {value}, observed {observed}")
         client.prompt_sent = True
         state.set(TURN_STARTED_AT=timestamp_now())
         log.event("turn_start", session_id=session_id, model=args.model, mode=args.mode)
@@ -319,6 +345,8 @@ def run(args, state: State, log: RunLog) -> int:
             AGY_EXIT=agy_exit,
             OBSERVED_MODEL=client.observed.get("model", "unavailable"),
             OBSERVED_THOUGHT_LEVEL=client.observed.get("thought_level", "unavailable"),
+            **({"OBSERVED_EFFORT": client.observed.get("effort", "unavailable")}
+               if args.provider == "claude" else {}),
             OBSERVED_MODE=client.observed.get("mode", "unavailable"),
             TOOL_CALL_COUNT=len(client.tool_calls),
             TOOL_CALL_FAILED_COUNT=failed,

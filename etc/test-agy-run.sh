@@ -103,6 +103,57 @@ for line in sys.stdin:
     out({"jsonrpc": "2.0", "id": message["id"], "result": result})
 ''')
 fake.chmod(0o700)
+npx = bin_dir / "npx"
+npx.write_text(r'''#!/usr/bin/env python3
+import json, os, sys
+record = os.environ["FAKE_AGY_RECORD"]
+scenario = os.environ["FAKE_CLAUDE_SCENARIO"]
+
+def out(message):
+    sys.stdout.write(json.dumps(message) + "\n")
+    sys.stdout.flush()
+
+def note(**values):
+    with open(record, "a") as stream:
+        stream.write(json.dumps(values) + "\n")
+
+def update(update_kind, **fields):
+    out({"jsonrpc": "2.0", "method": "session/update",
+         "params": {"sessionId": "s1", "update": {"sessionUpdate": update_kind, **fields}}})
+
+assert sys.argv[1:] == ["-y", "@agentclientprotocol/claude-agent-acp@0.113.0"], sys.argv
+note(event="claude_start", argv=sys.argv[1:], cwd=os.getcwd())
+config = {"model": "default", "effort": "default", "mode": "auto"}
+for line in sys.stdin:
+    message = json.loads(line)
+    method = message.get("method")
+    if method is None:
+        continue
+    params = message["params"]
+    note(event="claude_request", method=method, params=params)
+    if method == "initialize":
+        result = {"protocolVersion": 1, "agentInfo": {"name": "@agentclientprotocol/claude-agent-acp", "version": "0.113.0"}}
+    elif method == "session/new":
+        result = {"sessionId": "claude-sess-1", "configOptions": [
+            {"id": key, "currentValue": value} for key, value in config.items()]}
+    elif method == "session/set_config_option":
+        key = params["configId"]
+        value = params["value"]
+        config[key] = "low" if scenario == "effort_mismatch" and key == "effort" else value
+        result = {"configOptions": [{"id": key, "currentValue": config[key]}]}
+        if key == "mode":
+            update("current_mode_update", currentModeId=config["mode"])
+    elif method == "session/prompt":
+        note(event="claude_prompt", text=params["prompt"][0]["text"])
+        update("agent_message_chunk", content={"type": "text", "text": "claude answer"})
+        result = {"stopReason": "end_turn", "usage": {"totalTokens": 3}}
+    else:
+        out({"jsonrpc": "2.0", "id": message["id"],
+             "error": {"code": -32601, "message": method}})
+        continue
+    out({"jsonrpc": "2.0", "id": message["id"], "result": result})
+''')
+npx.chmod(0o700)
 prompt_file = root / "prompt.md"
 prompt_file.write_text("question body\n")
 
@@ -196,5 +247,54 @@ check("agy exit is EXIT 4", code == 4 and s["wait_status"] == "completed"
 code, s = run("refusal", scenario="refusal")
 check("non end_turn is EXIT 3", code == 3 and s["stop_reason"] == "refusal"
       and s["done"]["exit"] == 3, s)
+
+# 9. Claude ACP uses config options in order and has its own artifact prefix.
+os.environ["FAKE_CLAUDE_SCENARIO"] = "ok"
+code, s = run("claude-ok", "--provider", "claude", "--effort", "high", model="opus")
+check("claude completes", code == 0 and s["wait_status"] == "completed"
+      and s["OBSERVED_MODEL"] == "opus" and s["OBSERVED_EFFORT"] == "high"
+      and s["OBSERVED_MODE"] == "plan"
+      and s["OBSERVED_SOURCE"] == "acp.session/set_config_option", s)
+claude_request_records = [r for r in records() if r.get("event") == "claude_request"]
+claude_requests = [r["method"] for r in claude_request_records]
+claude_config_ids = [r["params"]["configId"] for r in claude_request_records
+                     if r["method"] == "session/set_config_option"]
+check("claude config order", claude_config_ids == ["model", "effort", "mode"]
+      and "session/set_model" not in claude_requests, claude_request_records)
+claude_prompt = [r for r in records() if r.get("event") == "claude_prompt"][-1]["text"]
+check("claude prefix and artifacts", claude_prompt.startswith("【runner から委譲された実行者")
+      and "Agent tool・サブエージェント・Task を起動しない" in claude_prompt
+      and len([p for p in work.iterdir() if p.name.startswith("claude-claude-ok-")]) == 9,
+      claude_prompt[:120])
+
+# 10. A config mismatch fails before sending a prompt.
+before_prompts = len([r for r in records() if r.get("event") == "claude_prompt"])
+os.environ["FAKE_CLAUDE_SCENARIO"] = "effort_mismatch"
+env = dict(os.environ)
+env.update(FAKE_AGY_RECORD=str(record), PATH=f"{bin_dir}{os.pathsep}{os.environ['PATH']}",
+           XDG_STATE_HOME=str(root / "state"))
+proc = subprocess.run([sys.executable, runner, "--prompt-file", str(prompt_file), "--cwd", str(cwd),
+                       "--provider", "claude", "--model", "opus", "--effort", "high", "--mode", "plan",
+                       "--work-dir", str(work), "--run-id", "claude-mismatch"],
+                      env=env, text=True, capture_output=True, timeout=60, cwd=str(cwd))
+lines = proc.stdout.strip().splitlines()
+check("claude mismatch fails before prompt", proc.returncode != 0 and len(lines) == 1
+      and "effort config option mismatch" in json.loads(lines[0])["run"]["failure"]
+      and len([r for r in records() if r.get("event") == "claude_prompt"]) == before_prompts,
+      proc.stdout)
+
+# 11. Provider-specific validation rejects invalid combinations before launch.
+os.environ["FAKE_CLAUDE_SCENARIO"] = "ok"
+def rejected_before_launch(run_id, *extra, mode="plan", model="opus"):
+    before = len([r for r in records() if r.get("event") == "claude_start"])
+    code, result = run(run_id, *extra, mode=mode, model=model)
+    after = len([r for r in records() if r.get("event") == "claude_start"])
+    return code == 2 and result["wait_status"] == "invocation_error" and before == after, result
+
+check("claude effort required", rejected_before_launch("claude-no-effort", "--provider", "claude")[0])
+check("claude plan only", rejected_before_launch("claude-auto", "--provider", "claude",
+      "--effort", "high", mode="auto")[0])
+code, result = run("agy-effort-invalid", "--effort", "high")
+check("agy rejects effort", code == 2 and result["wait_status"] == "invocation_error", result)
 print("ALL PASS")
 PY

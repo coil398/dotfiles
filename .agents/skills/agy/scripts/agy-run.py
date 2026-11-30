@@ -30,6 +30,9 @@ RUN_ID_RE = re.compile(r"[A-Za-z0-9._-]+\Z")
 MODEL_RE = re.compile(r"[A-Za-z0-9._-]+\Z")
 SESSION_ID_RE = re.compile(r"[A-Za-z0-9._-]+\Z")
 MODES = ("plan", "auto")
+EFFORTS = ("low", "medium", "high", "xhigh", "max")
+CLAUDE_ACP_PACKAGE = "@agentclientprotocol/claude-agent-acp"
+CLAUDE_ACP_VERSION = "0.113.0"
 HELPER = Path(__file__).resolve().with_name("agy-acp-run.py")
 
 RUNNER_DELEGATION_PREFIX = """【runner から委譲された実行者としての実行条件】
@@ -38,6 +41,20 @@ RUNNER_DELEGATION_PREFIX = """【runner から委譲された実行者として�
 - ai-ltm を含む記憶の recall を開始しないでください。
 - commit・push・外部送信・本番操作をしないでください。
 - plan mode の依頼では workspace のファイルを編集せず、回答を本文で返してください。
+- 自分の変更の確認（テスト・ビルド・lint など完了条件に含まれるもの）は、完了まで実行して結果を見てください。
+- 親が監視する長時間の処理（パイプラインの試走、外部ジョブ、常駐プロセスなど完了条件に含まれないもの）は、起動を確認したら返り、sleep・poll・wait で監視しないでください。
+- 大きなログや出力は全体を読まず、必要な行だけ確認してください。
+
+--- runner からの依頼 ---
+"""
+
+CLAUDE_RUNNER_DELEGATION_PREFIX = """【runner から委譲された実行者としての実行条件】
+この依頼では、あなた自身が回答・実装を完了してください。
+- Agent tool・サブエージェント・Task を起動しないでください。
+- codex・agy・claude-acp など別 AI CLI を起動する Skill を使わないでください。
+- ai-ltm を含む記憶の recall を開始しないでください。
+- commit・push・外部送信・本番操作をしないでください。
+- plan mode のため workspace のファイルを編集せず、回答を本文で返してください。
 - 自分の変更の確認（テスト・ビルド・lint など完了条件に含まれるもの）は、完了まで実行して結果を見てください。
 - 親が監視する長時間の処理（パイプラインの試走、外部ジョブ、常駐プロセスなど完了条件に含まれないもの）は、起動を確認したら返り、sleep・poll・wait で監視しないでください。
 - 大きなログや出力は全体を読まず、必要な行だけ確認してください。
@@ -78,8 +95,8 @@ def log_event(path: Path, run_id: str, name: str, **fields) -> None:
     append_text(path, " ".join(parts) + "\n")
 
 
-def artifact_paths(work_dir: Path, run_id: str) -> dict[str, Path]:
-    prefix = f"agy-{run_id}-"
+def artifact_paths(work_dir: Path, run_id: str, provider: str = "agy") -> dict[str, Path]:
+    prefix = f"{provider}-{run_id}-"
     return {
         "PROMPT_FILE": work_dir / f"{prefix}prompt.md",
         "FINAL_RESPONSE_FILE": work_dir / f"{prefix}last.md",
@@ -143,24 +160,50 @@ def resolve_agy() -> str:
     return str(resolved)
 
 
+def resolve_npx() -> str:
+    command = shutil.which("npx")
+    if not command:
+        raise RunnerError("npx CLI was not found on PATH", EXIT_AGY_MISSING)
+    path = Path(command)
+    if not path.is_absolute():
+        raise RunnerError("resolved npx CLI path must be absolute", EXIT_AGY_MISSING)
+    resolved = path.resolve()
+    current = Path.cwd().resolve()
+    if resolved == current or current in resolved.parents:
+        raise RunnerError("resolved npx CLI path must not be inside the current working directory",
+                          EXIT_AGY_MISSING)
+    return str(resolved)
+
+
 def parse_args(argv=None):
     parser = argparse.ArgumentParser(description="Delegate one prompt to agy over ACP.")
     prompt = parser.add_mutually_exclusive_group(required=True)
     prompt.add_argument("--prompt-file", type=Path)
     prompt.add_argument("--prompt")
     parser.add_argument("--cwd", required=True, type=Path)
+    parser.add_argument("--provider", choices=("agy", "claude"), default="agy")
     parser.add_argument("--model", required=True)
     parser.add_argument("--mode", required=True, choices=MODES)
+    parser.add_argument("--effort", choices=EFFORTS)
     parser.add_argument("--work-dir", required=True, type=Path)
     parser.add_argument("--run-id", required=True)
     parser.add_argument("--session-file", type=Path)
     parser.add_argument("--_worker", action="store_true", help=argparse.SUPPRESS)
-    parser.add_argument("--_agy-cmd", dest="agy_cmd", help=argparse.SUPPRESS)
+    parser.add_argument("--_provider", dest="provider", choices=("agy", "claude"),
+                        default=argparse.SUPPRESS, help=argparse.SUPPRESS)
+    parser.add_argument("--_acp-cmd", dest="acp_cmd", default=None, help=argparse.SUPPRESS)
     parser.add_argument("--_resume-session-id", dest="resume_session_id", help=argparse.SUPPRESS)
     return parser.parse_args(argv)
 
 
 def validate(args) -> tuple[str, str]:
+    if args.provider == "claude":
+        if args.effort is None:
+            raise RunnerError("--effort is required when --provider claude")
+        if args.mode != "plan":
+            raise RunnerError("--provider claude only supports --mode plan")
+    elif args.effort is not None:
+        raise RunnerError("--effort is only supported when --provider claude")
     if not RUN_ID_RE.fullmatch(args.run_id):
         raise RunnerError("--run-id must match [A-Za-z0-9._-]+")
     if not MODEL_RE.fullmatch(args.model):
@@ -239,19 +282,22 @@ def worker(args) -> int:
     """Detached supervisor: run the helper, then publish the DONE marker."""
     os.umask(0o077)
     work_dir = args.work_dir
-    paths = artifact_paths(work_dir, args.run_id)
+    paths = artifact_paths(work_dir, args.run_id, args.provider)
     cwd = str(args.cwd)
     exit_code = EXIT_STARTUP
     log_event(paths["RUN_LOG_FILE"], args.run_id, "worker_start", pid=os.getpid())
     try:
         command = [
             sys.executable, str(HELPER),
-            "--agy-cmd", args.agy_cmd, "--cwd", cwd, "--model", args.model, "--mode", args.mode,
+            "--provider", args.provider, "--acp-command", args.acp_cmd,
+            "--cwd", cwd, "--model", args.model, "--mode", args.mode,
             "--prompt-file", str(paths["PROMPT_FILE"]), "--events", str(paths["EVENTS_FILE"]),
             "--final-response", str(paths["FINAL_RESPONSE_FILE"]),
             "--state", str(paths["STATE_FILE"]), "--run-log", str(paths["RUN_LOG_FILE"]),
             "--helper-done", str(paths["HELPER_DONE_FILE"]), "--run-id", args.run_id,
         ]
+        if args.effort is not None:
+            command += ["--effort", args.effort]
         if args.resume_session_id:
             command += ["--resume-session-id", args.resume_session_id]
         with paths["STDERR_FILE"].open("a", encoding="utf-8") as err:
@@ -366,6 +412,9 @@ def summary(args, paths, exit_code, wait_status, error=None, include_artifacts=T
         result["SESSION_META"] = str(args.session_file.with_name(args.session_file.name + ".meta"))
     if error:
         result["error"] = error
+    if args.provider == "claude":
+        result["OBSERVED_EFFORT"] = state.get("OBSERVED_EFFORT", "unavailable")
+        result["OBSERVED_SOURCE"] = "acp.session/set_config_option"
     print(json.dumps(result, ensure_ascii=False))
     return exit_code
 
@@ -395,7 +444,7 @@ def main(argv=None) -> int:
         args.work_dir = args.work_dir.resolve()
         if not args.work_dir.is_dir():
             raise RunnerError(f"--work-dir is not a directory: {args.work_dir}")
-        paths = artifact_paths(args.work_dir, args.run_id)
+        paths = artifact_paths(args.work_dir, args.run_id, args.provider)
         conflicts = [str(p) for p in paths.values() if os.path.lexists(p)]
         if conflicts:
             raise RunnerError("RUN_ID already has artifacts: " + ", ".join(conflicts))
@@ -406,8 +455,11 @@ def main(argv=None) -> int:
             if {args.session_file, meta} & set(paths.values()):
                 raise RunnerError("SESSION_FILE paths collide with RUN_ID artifacts")
         resume_id, _meta, _is_new = session_info(args.session_file, cwd, args.mode)
-        agy_cmd = resolve_agy()
-        write_exclusive(paths["PROMPT_FILE"], RUNNER_DELEGATION_PREFIX + prompt)
+        acp_cmd = ([resolve_agy(), "acp"] if args.provider == "agy" else [
+            resolve_npx(), "-y", f"{CLAUDE_ACP_PACKAGE}@{CLAUDE_ACP_VERSION}"
+        ])
+        prefix = RUNNER_DELEGATION_PREFIX if args.provider == "agy" else CLAUDE_RUNNER_DELEGATION_PREFIX
+        write_exclusive(paths["PROMPT_FILE"], prefix + prompt)
         write_exclusive(paths["STDERR_FILE"], "")
         write_exclusive(paths["RUN_LOG_FILE"], "")
     except (OSError, UnicodeError, RunnerError) as exc:
@@ -421,10 +473,13 @@ def main(argv=None) -> int:
     worker_cmd = [
         sys.executable, str(Path(__file__).resolve()), "--_worker",
         "--prompt", "-", "--cwd", cwd, "--model", args.model, "--mode", args.mode,
-        "--work-dir", str(args.work_dir), "--run-id", args.run_id, "--_agy-cmd", agy_cmd,
+        "--work-dir", str(args.work_dir), "--run-id", args.run_id,
+        "--_provider", args.provider, "--_acp-cmd", json.dumps(acp_cmd),
     ]
     if args.session_file is not None:
         worker_cmd += ["--session-file", str(args.session_file)]
+    if args.effort is not None:
+        worker_cmd += ["--effort", args.effort]
     if resume_id:
         worker_cmd += ["--_resume-session-id", resume_id]
     try:
