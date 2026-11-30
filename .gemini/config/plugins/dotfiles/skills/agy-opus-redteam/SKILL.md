@@ -5,19 +5,13 @@ description: Antigravity の Claude Opus 5.5 に実装計画・設計方針・�
 
 # Antigravity Opus 5.5 前提検証・反証
 
-Antigravity の `swarm` ツールで Claude Opus 5.5 を 1 体起動し、読み取り専用の反証担当として実装計画・設計方針・検証仮説の盲点を洗い出す。
+共有 agy runner で Claude Opus 5.5 を読み取り専用の反証担当として使い、実装計画・設計方針・検証仮説の盲点を洗い出す。
 
 ## 起動
 
-`swarm` で 1 体追加し、結果を受け取ったら終了する。
+共有原本 `~/.agents/skills/agy/SKILL.md` と `~/.agents/skills/agy/references/runner.md` に従い、`--model claude-opus-5-5-high --mode plan` を指定する。起動・待機は[runner-launch手順](~/.gemini/config/plugins/dotfiles/runner-launch.md)に従う。
 
-- `action: "add"`
-- `name`: 短い英小文字名（例: `opus-redteam`）
-- `model`: `"claude-opus-5-5-high"`
-- `workspace`: `"inherit"`
-- `brief`: 下記「渡す情報」と返却項目を含める
-
-結果を確認したら `swarm(action="kill", name="opus-redteam")` で終了する。
+起動前に `/usage` で `Claude and GPT models` の残量を確認する。枯渇している場合、またはrunner jobが枯渇で終了した場合は、同じPROMPTで `dotfiles:claude-acp` に切り替える。
 
 ## 渡す情報
 
@@ -25,7 +19,7 @@ Antigravity の `swarm` ツールで Claude Opus 5.5 を 1 体起動し、読み
 - 採用しようとしている方針・計画・仮説の要約
 - 特に壊れると困る条件や制約
 
-賛同や言い換えは求めず、次の 4 点だけを実コード・実データの根拠付きで返させる。
+PROMPTには賛同や言い換えを求めず、次の 4 点だけを実コード・実データの根拠付きで返すよう指定する。
 
 1. 前提の誤り: 計画が暗黙に仮定していて、実コードや利用者側と食い違う点
 2. 破綻する条件: 境界値、競合、エラー経路、既存利用者への破壊的影響

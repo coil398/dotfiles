@@ -5,22 +5,16 @@ description: Antigravity の Claude Opus 5.5 に設計相談、第二意見、�
 
 # Antigravity Opus 5.5 相談
 
-Antigravity の `swarm` ツールで Claude Opus 5.5 を 1 体起動し、読み取り専用の相談担当として使う。設計判断の相談、第二意見、不具合の原因切り分けに使う。
+共有 agy runner で Claude Opus 5.5 を読み取り専用の相談担当として使う。設計判断の相談、第二意見、不具合の原因切り分けに使う。
 
 ## 起動
 
 - 標準モデル: `claude-opus-5-5-high`
 - 軽い相談: `claude-opus-5-5-medium`
 
-`swarm` で 1 体追加し、回答を受け取ったら終了する。
+共有原本 `~/.agents/skills/agy/SKILL.md` と `~/.agents/skills/agy/references/runner.md` に従い、`--model claude-opus-5-5-high --mode plan` を指定する。軽い相談は `--model claude-opus-5-5-medium` を使う。起動・待機は[runner-launch手順](~/.gemini/config/plugins/dotfiles/runner-launch.md)に従う。
 
-- `action: "add"`
-- `name`: 短い英小文字名（例: `opus-consult`）
-- `model`: `"claude-opus-5-5-high"`（軽い相談は `"claude-opus-5-5-medium"`）
-- `workspace`: `"inherit"`
-- `brief`: 下記「渡す情報」と返却契約を含める（起動した担当は親の会話履歴を持たないため、必要な文脈をすべて書く）
-
-回答を確認したら `swarm(action="kill", name="opus-consult")` で終了する。
+起動前に `/usage` で `Claude and GPT models` の残量を確認する。枯渇している場合、またはrunner jobが枯渇で終了した場合は、同じPROMPTで `dotfiles:claude-acp` に切り替える。
 
 ## 渡す情報
 
@@ -31,7 +25,7 @@ Antigravity の `swarm` ツールで Claude Opus 5.5 を 1 体起動し、読み
 
 ## 返却契約
 
-担当には次の見出しで簡潔に返させる。
+PROMPTには次の見出しで簡潔に返すよう指定する。
 
 - `ANSWER`: 結論と推奨案
 - `EVIDENCE`: 読んだファイルやログの `path:line` 根拠

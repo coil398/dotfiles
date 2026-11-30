@@ -8,8 +8,10 @@
 | --- | --- |
 | `--prompt-file PATH` または `--prompt TEXT` | どちらか一方。非空。既定は絶対pathのfile。runnerは先頭に委譲実行者向けの固定前置き（別AI CLI・サブエージェント・多agent機能・`agy` Skillを使わない、recallしない、commit・push・外部送信をしない、plan modeでは編集しない、自分の確認は完了まで実行する、親が監視する長時間の処理は起動を確認したら返り監視しない、大きなログは必要行に絞る）を付けて保存する |
 | `--cwd PATH` | 必須。既存directoryの絶対path。canonical化し、`agy acp` のprocess cwdと `session/new`・`session/load` の `cwd` の両方に渡す |
+| `--provider {agy,claude}` | 任意。既定は `agy`。`claude` はClaude Code ACP providerを使う |
 | `--model ID` | 必須。`agy models` にある完全なmodel id（例 `gemini-4-hydrogen-xhigh`）。`[A-Za-z0-9._-]+` |
 | `--mode {plan,auto}` | 必須。相談は `plan`、実装は `auto` |
+| `--effort LEVEL` | `claude` providerで必須。`low`、`medium`、`high`、`xhigh`、`max` のいずれか。`agy` providerでは指定しない |
 | `--work-dir PATH` | 必須の絶対path。無ければmode `0700` で作成。置き場は [pir2/references/sanitized-cwd.md](../../pir2/references/sanitized-cwd.md) に従い、親の `RUN_DIR` があればそれを使い、単発時は `../../pir2/scripts/reserve-run-dir.sh` で確保する |
 | `--run-id ID` | 必須。一意な `[A-Za-z0-9._-]+` |
 | `--session-file PATH` | 任意の絶対path。前の文脈が必要な同一jobの継続にだけ使う。新規はfileと `.meta` の両方が未作成、継続は両方が既存のregular non-symlink file。親directoryが無ければ起動前にmode `0700` で作成する |
@@ -26,18 +28,26 @@ python3 /absolute/path/.agents/skills/agy/scripts/agy-run.py \
   --run-id consult-001
 ```
 
+`claude` providerの相談では `--provider claude --model opus --effort high --mode plan` を指定します。軽い相談では `--effort medium` を使えます。`claude` providerは `--mode plan` のみを受け付け、effortの省略や他modeの指定は起動前に拒否します。`agy` providerのmodel・modeの指定方法は上記のとおりです。
+
 ## 起動と完了
 
-1. 引数を検証する。引数の誤りも `wait_status=invocation_error` の1行JSONで返す。同じ `RUN_ID` の成果物が1つでもあれば起動を拒否する。`SESSION_FILE` と `.meta` が成果物pathと衝突する場合、片方だけ存在する場合、`.meta` の `CWD` / `MODE` が今回の値と一致しない場合も拒否する。
+1. 引数を検証する。引数の誤りも `wait_status=invocation_error` の1行JSONで返す。同じproviderで同じ `RUN_ID` の成果物が1つでもあれば起動を拒否する。`SESSION_FILE` と `.meta` が成果物pathと衝突する場合、片方だけ存在する場合、`.meta` の `CWD` / `MODE` が今回の値と一致しない場合も拒否する。
 2. `agy` を `shutil.which("agy")` で解決する。相対path、またはrunnerのcurrent directory配下に解決された場合は拒否する。
 3. prompt・stderr・run.logをexclusive作成し、監督workerを新しいsessionで親shellから切り離して起動する。
-4. workerがhelperを起動し、helperのPIDを `agy-<RUN_ID>-pid` に、worker自身のPIDを run.log の `event=worker_start pid=` に記録する。helper PIDを記録できない場合はhelperを停止してから終了する。helperは `DOTFILES_AUTOSYNC_SKIP=1` と `JEV_HOOKS_MODE=off`（`--mode auto` のときはさらに `AGY_DELEGATED_BY_RUNNER=1`）を付けて `agy acp` を起動し、実行中は `${XDG_STATE_HOME:-$HOME/.local/state}/dotfiles-autosync/holds/` に自分のPIDを記録したhold fileを保持する。
+4. workerがhelperを起動し、helperのPIDを `<provider>-<RUN_ID>-pid` に、worker自身のPIDを run.log の `event=worker_start pid=` に記録する。helper PIDを記録できない場合はhelperを停止してから終了する。helperは `DOTFILES_AUTOSYNC_SKIP=1` と `JEV_HOOKS_MODE=off`（`--mode auto` のときはさらに `AGY_DELEGATED_BY_RUNNER=1`）を付けて `agy acp` を起動し、実行中は `${XDG_STATE_HOME:-$HOME/.local/state}/dotfiles-autosync/holds/` に自分のPIDを記録したhold fileを保持する。
 5. helperは `initialize` → `session/new`（継続時は `session/load`）→ `session/set_model` → `session/set_mode` → `session/prompt` を送る。準備段階の各requestは120秒で打ち切り、`session/prompt` には期限を設けない。
 6. helper終了後、新規sessionで `SESSION_FILE` が指定されていれば、workerがsession idと `.meta`（`CWD=` と `MODE=`）を一時fileからhard linkで公開する。既存fileは置き換えず、片方だけ公開できた場合はそれを取り除く。保存に失敗し、helperが成功していた場合はEXITを125にする。
-7. workerが公開marker `agy-<RUN_ID>-done` に `EXIT=<整数>` の1行をexclusive作成する。捕捉できないsignal（SIGKILL等）で終了したhelperは `128+signal番号` を記録する。
+7. workerが公開marker `<provider>-<RUN_ID>-done` に `EXIT=<整数>` の1行をexclusive作成する。捕捉できないsignal（SIGKILL等）で終了したhelperは `128+signal番号` を記録する。
 8. 親scriptは最大10800秒、markerを待つ。待機中にworkerがmarkerなしで終了した場合と期限に達した場合は、agyをkill・restartせずに未完了statusを返す。
 
 helperはSIGTERM・SIGINT・SIGHUPを受けると `agy acp` を停止し、stateとhelper-doneを書き、hold fileを除去してから終了する（EXIT 4）。runnerに自動retry、model・mode変更、権限昇格、外部送信はありません。
+
+## Claude ACP provider
+
+`--provider claude` は `npx -y @agentclientprotocol/claude-agent-acp@0.113.0` を起動します。package versionは固定です。runnerはACPの `session/set_config_option` で要求した `model`、`effort`、`mode` を設定し、各応答の `currentValue` が要求値と一致することを確認してからpromptを送ります。不一致または現在値の欠落は実行失敗となり、promptは送信されません。
+
+Claude providerの成果物名は `claude-<RUN_ID>-` prefixを使います。JSON要約には `OBSERVED_MODEL`、`OBSERVED_EFFORT`、`OBSERVED_MODE` と `OBSERVED_SOURCE=acp.session/set_config_option` が含まれます。これらはACPの設定応答から観測した値であり、要求値の代用ではありません。
 
 ## permission と mode
 
@@ -57,19 +67,19 @@ helperはSIGTERM・SIGINT・SIGHUPを受けると `agy acp` を停止し、state
 
 ## 成果物
 
-すべて `WORK_DIR` 直下に新規作成し、既存fileを上書き・削除しません。file modeは `0600` です。
+すべて `WORK_DIR` 直下に新規作成し、既存fileを上書き・削除しません。file modeは `0600` です。`<provider>` は `--provider` の値（`agy` または `claude`）です。
 
 | File | 内容 |
 | --- | --- |
-| `agy-<RUN_ID>-prompt.md` | 前置きを付けてagyへ送ったprompt |
-| `agy-<RUN_ID>-last.md` | 今回の `session/prompt` 送信後に受け取った `agent_message_chunk` の連結。`session/load` で再送される過去の履歴は含めない |
-| `agy-<RUN_ID>-events.jsonl` | `agy acp` から受信した全行 |
-| `agy-<RUN_ID>-err.txt` | agy・helper・workerのstderr |
-| `agy-<RUN_ID>-run.log` | 固定event名と `key=value` の実行ログ。prompt・応答本文・command引数は記録しない |
-| `agy-<RUN_ID>-state.txt` | helperが追記する `key=value`。同じkeyは後の行が優先 |
-| `agy-<RUN_ID>-done` | 公開完了marker |
-| `agy-<RUN_ID>-helper-done` | helper内部の完了marker |
-| `agy-<RUN_ID>-pid` | helperのPID |
+| `<provider>-<RUN_ID>-prompt.md` | 前置きを付けてagyへ送ったprompt |
+| `<provider>-<RUN_ID>-last.md` | 今回の `session/prompt` 送信後に受け取った `agent_message_chunk` の連結。`session/load` で再送される過去の履歴は含めない |
+| `<provider>-<RUN_ID>-events.jsonl` | `agy acp` から受信した全行 |
+| `<provider>-<RUN_ID>-err.txt` | agy・helper・workerのstderr |
+| `<provider>-<RUN_ID>-run.log` | 固定event名と `key=value` の実行ログ。prompt・応答本文・command引数は記録しない |
+| `<provider>-<RUN_ID>-state.txt` | helperが追記する `key=value`。同じkeyは後の行が優先 |
+| `<provider>-<RUN_ID>-done` | 公開完了marker |
+| `<provider>-<RUN_ID>-helper-done` | helper内部の完了marker |
+| `<provider>-<RUN_ID>-pid` | helperのPID |
 
 ## JSON要約
 
@@ -95,4 +105,4 @@ stdoutの1行JSONには次を含めます。
 | `timed_out` | `null` | `124` | なし |
 | `supervisor_exited_without_done` / `wait_error` | `null` | `125` | なし |
 
-開始済みjobは `wait_status=completed`、`done.created=true`、`EXIT` と `done.exit` の一致を確認してから受け入れます。`timed_out`・`supervisor_exited_without_done`・`wait_error`、およびJSONを得られなかったjobは未終了として扱い、processが生きている間はその `CWD` に新しい書込みjob・レビュー・commitを割り当てず、同じ `SESSION_FILE` で継続しません。再開時は `DONE_FILE` を確認し、後から有効なmarkerが出ていれば通常の完了として読みます。markerが無く、`agy-<RUN_ID>-pid` のhelperと run.log の `worker_start pid=` のworkerが残っていなければ、DONEなしで終了したjobとして先行diffと成果物を確認してから新しい `RUN_ID` で進めます。
+開始済みjobは `wait_status=completed`、`done.created=true`、`EXIT` と `done.exit` の一致を確認してから受け入れます。`timed_out`・`supervisor_exited_without_done`・`wait_error`、およびJSONを得られなかったjobは未終了として扱い、processが生きている間はその `CWD` に新しい書込みjob・レビュー・commitを割り当てず、同じ `SESSION_FILE` で継続しません。再開時は `DONE_FILE` を確認し、後から有効なmarkerが出ていれば通常の完了として読みます。markerが無く、`<provider>-<RUN_ID>-pid` のhelperと run.log の `worker_start pid=` のworkerが残っていなければ、DONEなしで終了したjobとして先行diffと成果物を確認してから新しい `RUN_ID` で進めます。
