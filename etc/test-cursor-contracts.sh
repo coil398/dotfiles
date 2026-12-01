@@ -1023,12 +1023,8 @@ assert_true "Cursor codex SKILL points at the shared runner script" \
   grep -Fq '.agents/skills/codex/scripts/codex-run.py' "$CURSOR_CODEX_SKILL"
 assert_true "Cursor codex SKILL launches a generalPurpose background Task" \
   grep -Fq 'Task({ subagent_type: "generalPurpose", run_in_background: true' "$CURSOR_CODEX_SKILL"
-assert_true "Cursor codex SKILL documents invocation errors without DONE" \
-  grep -Fq 'wait_status=invocation_error' "$CURSOR_CODEX_SKILL"
-assert_true "Cursor codex SKILL documents worker start failures" \
-  grep -Fq 'worker_start_failed' "$CURSOR_CODEX_SKILL"
-assert_true "Cursor codex SKILL blocks new CWD jobs until DONE" \
-  grep -Fq '新しい書込みjob・レビュー・commitを割り当てません' "$CURSOR_CODEX_SKILL"
+assert_true "Cursor codex SKILL defers completion handling to the shared runner contract" \
+  grep -Fq '.agents/skills/codex/references/runner.md' "$CURSOR_CODEX_SKILL"
 assert_true "Cursor codex SKILL does not document a second Codex CLI path" \
   test -z "$(grep -F 'codex exec' "$CURSOR_CODEX_SKILL" || true)"
 
