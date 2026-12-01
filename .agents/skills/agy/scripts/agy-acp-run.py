@@ -267,7 +267,7 @@ def parse_args(argv=None):
     parser.add_argument("--cwd", required=True)
     parser.add_argument("--model", required=True)
     parser.add_argument("--effort", choices=("low", "medium", "high", "xhigh", "max"))
-    parser.add_argument("--mode", required=True, choices=("plan", "auto"))
+    parser.add_argument("--mode", required=True, choices=("plan", "auto", "default"))
     parser.add_argument("--prompt-file", required=True, type=Path)
     parser.add_argument("--events", required=True, type=Path)
     parser.add_argument("--final-response", required=True, type=Path)
@@ -276,7 +276,10 @@ def parse_args(argv=None):
     parser.add_argument("--helper-done", required=True, type=Path)
     parser.add_argument("--run-id", required=True)
     parser.add_argument("--resume-session-id")
-    return parser.parse_args(argv)
+    args = parser.parse_args(argv)
+    if args.provider == "agy" and args.mode == "default":
+        parser.error("--mode default is only supported when --provider claude")
+    return args
 
 
 def run(args, state: State, log: RunLog) -> int:

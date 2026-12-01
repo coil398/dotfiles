@@ -300,6 +300,21 @@ check("claude auto mode and prefix", claude_auto_modes[-1:] == ["auto"]
 check("claude auto omits agy delegated env", claude_auto_start["delegated"] is None,
       claude_auto_start)
 
+# Claude default mode is used for read-only investigation and is passed through ACP unchanged.
+code, s = run("claude-default", "--provider", "claude", "--effort", "high",
+              mode="default", model="haiku")
+check("claude default completes", code == 0 and s["wait_status"] == "completed"
+      and s["OBSERVED_MODEL"] == "haiku" and s["OBSERVED_EFFORT"] == "high"
+      and s["OBSERVED_MODE"] == "default", s)
+claude_default_requests = [r for r in records() if r.get("event") == "claude_request"]
+claude_default_modes = [r["params"]["value"] for r in claude_default_requests
+                        if r["method"] == "session/set_config_option"
+                        and r["params"]["configId"] == "mode"]
+claude_default_prompt = [r for r in records() if r.get("event") == "claude_prompt"][-1]["text"]
+check("claude default mode and read-only prefix", claude_default_modes[-1:] == ["default"]
+      and "読み取り調査の依頼です。ファイルを編集せず、読み取りと読み取り専用のコマンドで調べ、結果を本文で返してください。編集など承認が要る操作は拒否されます。"
+      in claude_default_prompt, claude_default_prompt[:300])
+
 # 10. A config mismatch fails before sending a prompt.
 before_prompts = len([r for r in records() if r.get("event") == "claude_prompt"])
 os.environ["FAKE_CLAUDE_SCENARIO"] = "effort_mismatch"
@@ -325,9 +340,11 @@ def rejected_before_launch(run_id, *extra, mode="plan", model="opus"):
     return code == 2 and result["wait_status"] == "invocation_error" and before == after, result
 
 check("claude effort required", rejected_before_launch("claude-no-effort", "--provider", "claude")[0])
-check("claude rejects modes outside plan and auto",
+check("claude rejects invalid mode",
       rejected_before_launch("claude-invalid-mode", "--provider", "claude",
                              "--effort", "high", mode="read-only")[0])
+code, result = run("agy-default-invalid", mode="default")
+check("agy rejects default mode", code == 2 and result["wait_status"] == "invocation_error", result)
 code, result = run("agy-effort-invalid", "--effort", "high")
 check("agy rejects effort", code == 2 and result["wait_status"] == "invocation_error", result)
 print("ALL PASS")

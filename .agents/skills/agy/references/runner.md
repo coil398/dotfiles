@@ -10,7 +10,7 @@
 | `--cwd PATH` | 必須。既存directoryの絶対path。canonical化し、`agy acp` のprocess cwdと `session/new`・`session/load` の `cwd` の両方に渡す |
 | `--provider {agy,claude}` | 任意。既定は `agy`。`claude` はClaude Code ACP providerを使う |
 | `--model ID` | 必須。`agy models` にある完全なmodel id（例 `gemini-4-hydrogen-xhigh`）。`[A-Za-z0-9._-]+` |
-| `--mode {plan,auto}` | 必須。`agy` は相談に `plan`、実装に `auto`。`claude` は相談・レビューに `plan`、実装に `auto` |
+| `--mode {plan,auto,default}` | 必須。`agy` は相談に `plan`、実装に `auto`。`claude` は相談・レビューに `plan`、実装に `auto`、読み取り調査に `default` |
 | `--effort LEVEL` | `claude` providerで必須。`low`、`medium`、`high`、`xhigh`、`max` のいずれか。`agy` providerでは指定しない |
 | `--work-dir PATH` | 必須の絶対path。無ければmode `0700` で作成。置き場は [pir2/references/sanitized-cwd.md](../../pir2/references/sanitized-cwd.md) に従い、親の `RUN_DIR` があればそれを使い、単発時は `../../pir2/scripts/reserve-run-dir.sh` で確保する |
 | `--run-id ID` | 必須。一意な `[A-Za-z0-9._-]+` |
@@ -28,7 +28,7 @@ python3 /absolute/path/.agents/skills/agy/scripts/agy-run.py \
   --run-id consult-001
 ```
 
-`claude` providerの相談・レビューでは `--provider claude --model opus --effort high --mode plan`、実装では `--provider claude --model sonnet --effort high --mode auto` を指定します。軽い依頼では `--effort medium` を使えます。Claude ACPの `auto` modeに対応し、`session/set_config_option` の要求値と応答値を照合します。effortの省略や `plan`・`auto` 以外のmodeは起動前に拒否します。`agy` providerのmodel・modeの指定方法は上記のとおりです。
+`claude` providerの相談・レビューでは `--provider claude --model opus --effort high --mode plan`、実装では `--provider claude --model sonnet --effort high --mode auto`、読み取り調査では `--provider claude --model haiku --effort medium --mode default` を指定します。軽い依頼では `--effort medium` を使えます。Claude Codeのplan modeではHaikuがSonnetに置き換わるため、Haikuはplanで使えません。Claude ACPの `auto` modeに対応し、`session/set_config_option` の要求値と応答値を照合します。effortの省略や対応外modeは起動前に拒否します。`agy` providerのmodel・modeの指定方法は上記のとおりです。
 
 ## 起動と完了
 
@@ -49,7 +49,7 @@ helperはSIGTERM・SIGINT・SIGHUPを受けると `agy acp` を停止し、state
 
 Claude providerの成果物名は `claude-<RUN_ID>-` prefixを使います。JSON要約には `OBSERVED_MODEL`、`OBSERVED_EFFORT`、`OBSERVED_MODE` と `OBSERVED_SOURCE=acp.session/set_config_option` が含まれます。これらはACPの設定応答から観測した値であり、要求値の代用ではありません。
 
-`--mode plan` は相談・レビューに使い、`--mode auto` は指定範囲の実装に使います。`auto` はACP adapterの `auto` modeを指定します。permission要求は共通helperが `reject_once` で拒否し、`permission_rejected` を記録します。
+`--mode plan` は相談・レビューに使い、`--mode auto` は指定範囲の実装に使います。`auto` はACP adapterの `auto` modeを指定します。`--mode default` は読み取り調査用です。承認が要る操作はrunnerが拒否するため読み取り専用になります。permission要求は共通helperが `reject_once` で拒否し、`permission_rejected` を記録します。
 
 ## permission と mode
 

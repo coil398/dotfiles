@@ -29,7 +29,7 @@ POLL_SECONDS = 0.5
 RUN_ID_RE = re.compile(r"[A-Za-z0-9._-]+\Z")
 MODEL_RE = re.compile(r"[A-Za-z0-9._-]+\Z")
 SESSION_ID_RE = re.compile(r"[A-Za-z0-9._-]+\Z")
-MODES = ("plan", "auto")
+MODES = ("plan", "auto", "default")
 EFFORTS = ("low", "medium", "high", "xhigh", "max")
 CLAUDE_ACP_PACKAGE = "@agentclientprotocol/claude-agent-acp"
 CLAUDE_ACP_VERSION = "0.113.0"
@@ -52,6 +52,8 @@ def claude_runner_delegation_prefix(mode: str) -> str:
     mode_instruction = (
         "plan mode のため workspace のファイルを編集せず、回答を本文で返してください。"
         if mode == "plan" else
+        "読み取り調査の依頼です。ファイルを編集せず、読み取りと読み取り専用のコマンドで調べ、結果を本文で返してください。編集など承認が要る操作は拒否されます。"
+        if mode == "default" else
         "依頼で指定された範囲のファイルだけを編集し、commit・push・stage はしないでください。"
     )
     return f"""【runner から委譲された実行者としての実行条件】
@@ -215,6 +217,8 @@ def parse_args(argv=None):
 
 
 def validate(args) -> tuple[str, str]:
+    if args.provider == "agy" and args.mode == "default":
+        raise RunnerError("--mode default is only supported when --provider claude")
     if args.provider == "claude":
         if args.effort is None:
             raise RunnerError("--effort is required when --provider claude")
