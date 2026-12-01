@@ -11,6 +11,12 @@
 - Claudeの実装はGoogleのClaude枠を先に使い、枯渇時はClaude Codeへ。Codex枠が尽きたらLunaの作業はSonnet、Solの作業はOpus。Claudeの両枠が尽きたらSonnetの作業はSol。両経路が尽きたら共有 `agy` Skillの実装（Hydrogen high / auto）。
 - Haikuは所在の探索・横断検索・ログの絞り込み。`dotfiles:claude` の「探索」。コードを読んで経路や仕組みを整理する調査はLuna。`dotfiles:codex` の「コード調査」。
 
-親は受入差分・因果の根拠・所在が分かるファイルを直接読み、独立した調査を並列に渡して結果を統合できます。分割・引き継ぎは `~/.agents/skills/delegation/references/implementation-delegation.md` に従います。
+親は受入差分・因果の根拠・所在が分かるファイルを直接読み、独立した調査を並列に渡して結果を統合できます。
 
-独立レビューは実装担当と分けます。runnerの起動・待機・受領は `~/.gemini/config/plugins/dotfiles/runner-launch.md` に従います。custom agent（`--agent`、`.agents/agents/*.md`、ACPの `_meta.antigravity.systemPrompt`）を使わず、`swarm` と `agy -p` によるagyの入れ子起動も使いません。
+作業を分けるときは、各単位を1つの関心事とし、他の単位と重ならないファイル範囲を割り当てます。担当者が単独で実行できる確認コマンドを定め、親の会話文脈がなくても依頼文だけで作業できる内容にします。親が完了条件を書けない単位はLuna・Sonnetに渡さず、先に調査を切り出すかSolに渡します。並列化は、書き込むファイル、共有契約、生成物、実装順序が競合しない場合に限ります。競合する作業は1人にまとめるか直列にします。前提違いが返ったら、担当者に範囲を広げさせず、親が計画を直します。計画の反証をOpusの「前提検証・反証」に依頼するときは、分割案（単位・担当・完了条件）も渡します。分割・引き継ぎは `~/.agents/skills/delegation/references/implementation-delegation.md` に従います。
+
+実装を受け入れる前に、実装担当とは別の担当者による独立レビューを必ず行います。通常はOpusに `dotfiles:claude` の「独立レビュー」を依頼します。親が実行したテスト・確認の結果を依頼に含めます。大きい差分、またはsecurity・データ・並行処理に関わる高リスクの差分は、受け入れ前にAstraへ `dotfiles:codex` の `review_wide` による最終監査を依頼します。それ以外の差分にはAstraの最終監査を使いません。
+
+Solが同じ問題で2回失敗したら、同じ依頼を繰り返さず、親が失敗内容と原因の見立てを整理してAstraに `dotfiles:codex` の `architecture`（読み取りのみ）で相談します。実装は引き継がせず、相談結果をもとに親が計画を直します。
+
+runnerの起動・待機・受領は `~/.gemini/config/plugins/dotfiles/runner-launch.md` に従います。custom agent（`--agent`、`.agents/agents/*.md`、ACPの `_meta.antigravity.systemPrompt`）を使わず、`swarm` と `agy -p` によるagyの入れ子起動も使いません。
