@@ -198,6 +198,7 @@ check("agy receives shared skills directory",
 prompt_text = [r for r in records() if r["event"] == "prompt"][-1]["text"]
 check("delegation prefix", prompt_text.startswith("【runner から委譲された実行者")
       and "plan mode を終了しないでください（`exit_plan_mode` を呼ばない）。" in prompt_text
+      and "plan mode ではコマンド実行（`run_command`）は承認されず拒否されるため、ファイルはファイル読み取り tool で読み、コマンドの実行結果が必要なら回答本文で親に依頼してください。" in prompt_text
       and prompt_text.endswith("question body\n"), prompt_text[:80])
 artifacts = [p.name for p in work.iterdir() if p.name.startswith("agy-one-")]
 check("artifacts", len(artifacts) == 9, sorted(artifacts))

@@ -40,7 +40,7 @@ RUNNER_DELEGATION_PREFIX = """【runner から委譲された実行者として�
 - 別のAI CLI、サブエージェント、`/teamwork`・`/boost`・`/goal`・`/schedule` などの多agent・常駐機能、`agy` Skill を使わないでください。
 - ai-ltm を含む記憶の recall を開始しないでください。
 - commit・push・外部送信・本番操作をしないでください。
-- plan mode の依頼では workspace のファイルを編集せず、回答を本文で返してください。plan mode を終了しないでください（`exit_plan_mode` を呼ばない）。
+- plan mode の依頼では workspace のファイルを編集せず、回答を本文で返してください。plan mode ではコマンド実行（`run_command`）は承認されず拒否されるため、ファイルはファイル読み取り tool で読み、コマンドの実行結果が必要なら回答本文で親に依頼してください。plan mode を終了しないでください（`exit_plan_mode` を呼ばない）。
 - 自分の変更の確認（テスト・ビルド・lint など完了条件に含まれるもの）は、完了まで実行して結果を見てください。
 - 親が監視する長時間の処理（パイプラインの試走、外部ジョブ、常駐プロセスなど完了条件に含まれないもの）は、起動を確認したら返り、sleep・poll・wait で監視しないでください。
 - 大きなログや出力は全体を読まず、必要な行だけ確認してください。
