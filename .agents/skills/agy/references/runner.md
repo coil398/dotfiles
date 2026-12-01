@@ -6,7 +6,7 @@
 
 | 引数 | 条件 |
 | --- | --- |
-| `--prompt-file PATH` または `--prompt TEXT` | どちらか一方。非空。既定は絶対pathのfile。runnerは先頭に委譲実行者向けの固定前置き（別AI CLI・サブエージェント・多agent機能・`agy` Skillを使わない、recallしない、commit・push・外部送信をしない、planでは編集しない、autoでは依頼された範囲だけ編集する、自分の確認は完了まで実行する、親が監視する長時間の処理は起動を確認したら返り監視しない、大きなログは必要行に絞る）を付けて保存する |
+| `--prompt-file PATH` または `--prompt TEXT` | どちらか一方。非空。既定は絶対pathのfile。runnerは先頭に委譲実行者向けの固定前置き（別AI CLI・サブエージェント・多agent機能・`agy` Skillを使わない、recallしない、commit・push・外部送信をしない、planでは編集せず、コマンド実行が拒否されるためファイル読み取りtoolを使い実行結果は親に依頼する、autoでは依頼された範囲だけ編集する、自分の確認は完了まで実行する、親が監視する長時間の処理は起動を確認したら返り監視しない、大きなログは必要行に絞る）を付けて保存する |
 | `--cwd PATH` | 必須。既存directoryの絶対path。canonical化し、`agy acp` のprocess cwdと `session/new`・`session/load` の `cwd` の両方に渡す |
 | `--provider {agy,claude}` | 任意。既定は `agy`。`claude` はClaude Code ACP providerを使う |
 | `--model ID` | 必須。`agy models` にある完全なmodel id（例 `gemini-4-hydrogen-xhigh`）。`[A-Za-z0-9._-]+` |
