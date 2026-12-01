@@ -10,6 +10,7 @@
 | [独立レビュー](#独立レビュー) | 差分を要件・実装の両面から独立評価する | `review`（複数サービス・runtimeにまたがる差分は`review_wide`） | [code-review-guidance/SKILL.md](../../code-review-guidance/SKILL.md)、観点別手順、[result-contract.md](../../code-review-guidance/references/result-contract.md) |
 | [UI確認](#ui確認) | 画面の見た目・状態・遷移に問題がないか確認する | `review`（複数サービス・runtimeにまたがる差分は`review_wide`） | [ui-ux.md](../../code-review-guidance/references/ui-ux.md)、[ui-ux-principles.md](../../code-review-guidance/references/ui-ux-principles.md)、[result-contract.md](../../code-review-guidance/references/result-contract.md) |
 | 資料の突き合わせ | 親が指定した問いについて複数資料の記述・出典・食い違いをまとめる | `synthesis` | [explorer.md](../../research/references/explorer.md) |
+| [コード調査](#コード調査) | コードを読み、実行経路や仕組みを整理する | `worker`（`medium`） | [explorer.md](../../research/references/explorer.md) |
 | [一般相談・第二意見](#一般相談・第二意見) | 明確な問いに根拠付きで回答する | `expert` | 必要に応じ[explorer.md](../../research/references/explorer.md)等 |
 | [範囲を決めた実装](#範囲を決めた実装) | 親が挙動・変更範囲・期待値を確定した狭い実装を行いfocused checkを行う | `worker`、条件統合が必要なら`expert` | [implementation-delegation.md](../../delegation/references/implementation-delegation.md#既定の実装担当) |
 | [分析・仮説](#分析・仮説) | 事実、推測、代替説明、反証条件を分ける | `expert` | [thinker.md](../../research/references/thinker.md)、[hypothesizer.md](../../research/references/hypothesizer.md)、必要に応じ[explorer.md](../../research/references/explorer.md) |
@@ -41,6 +42,15 @@
 - Codexが確認する: 欠け・重なり・余白・整列・色・文字・視覚階層・空/読込/成功/失敗等の状態表示・遷移。指定された観点と証拠から具体的な問題を挙げます。
 - Codexが返す: 既存のreview結果契約に従った、根拠と確認範囲、未確認を含む結果。スクリーンショットのみの視覚確認と実操作・遷移の確認を区別します。静的codeだけで見た目や操作を確認済みとせず、実機や必要な画像にアクセスできない範囲は未確認とします。
 - 読む: [code-review-guidance/SKILL.md](../../code-review-guidance/SKILL.md)、[ui-ux.md](../../code-review-guidance/references/ui-ux.md)、[ui-ux-principles.md](../../code-review-guidance/references/ui-ux-principles.md)、[result-contract.md](../../code-review-guidance/references/result-contract.md)。特定の操作toolを必須化せず、許可されていない画面操作は行いません。
+
+## コード調査
+
+コードから確認できる呼び出し経路や状態の扱いを整理します。原因の推論は「分析・仮説」、設計判断は「一般相談・第二意見」で依頼します。
+
+- 親が渡す: 問い、対象repoと版、調査範囲、確認済み事実。
+- Codexが返す: 確認した事実と `path:line`、未確認範囲。
+- 読む: [explorer.md](../../research/references/explorer.md)。
+- 起動: `worker`（Luna / `medium`）を選び、`--sandbox read-only` を指定します。
 
 ## 一般相談・第二意見
 
@@ -89,14 +99,14 @@
 
 | 配分 | model / effort | 適用 |
 |---|---|---|
-| `worker` | `gpt-6-luna` / `medium`または`high` | 親が手順と完了条件を具体化した実装・実行・観測・回収 |
+| `worker` | `gpt-6-luna` / `medium`または`high` | コード調査（`medium`）、親が手順と完了条件を具体化した実装・実行・観測・回収 |
 | `synthesis` | `gpt-6.1-terra` / `medium` | 複数資料の照合・整理。結論の採否は親が決める |
 | `review` | `gpt-6.2-sol` / `high` | 独立レビュー、テスト・動作検証、UI確認、単一原因の debug |
 | `architecture` / `review_wide` | `gpt-6.2-astra` / `high` | アーキテクチャ検討、複数サービス・runtimeにまたがる差分のレビューと debug |
 | `expert` | `gpt-6.2-sol` / `medium` | 一般相談・分析・仮説、難しい独立作業、複数条件の統合 |
 | `expert_multi` | `gpt-6.2-sol` / `xhigh` | 複数の原因が絡む根本原因の調査 |
 | `expert_max` | `gpt-6.2-sol` / `max` | 親が明示した最難の単一問題に限る |
-| `implementation handoff` | `gpt-6.2-sol` / `high` | `codex-luna` を使う場合の引継ぎ。条件は[implementation-delegation SSOT](../../delegation/references/implementation-delegation.md#既定の実装担当)に従う |
+| `implementation handoff` | `gpt-6.2-sol` / `high` | Luna、およびAntigravity親のSonnetからの引き継ぎ。条件は[implementation-delegation SSOT](../../delegation/references/implementation-delegation.md#既定の実装担当)に従う |
 
 `worker`のeffortは、定型編集・指定手順の実行で`medium`、仕様が確定した実装で`high`を目安にします。挙動・範囲・期待値が未確定の相談や分析は`expert`へ、条件統合が必要な実装も`expert`へ渡します。model名とCLIで利用可能なeffortの確認方法は共有Skillの[model と effort](../SKILL.md#model-と-effort)に従います。
 
