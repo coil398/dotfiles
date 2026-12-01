@@ -1,6 +1,6 @@
 ---
 name: claude
-description: Claude Codeへ熟考、相談、独立レビュー、前提検証・反証、または範囲を決めた実装を委譲する。
+description: Claudeへ熟考、相談、探索、独立レビュー、前提検証・反証、または範囲を決めた実装を委譲する。
 ---
 
 # Claude への委譲

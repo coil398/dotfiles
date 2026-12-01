@@ -1,11 +1,11 @@
 ---
 name: claude
-description: "Google の Claude 枠を先に使い、枯渇時は Claude Code を ACP 経由で使って熟考、相談、独立レビュー、前提検証・反証、または範囲を決めた実装を委譲する。"
+description: "Google の Claude 枠を先に使い、枯渇時は Claude Code を ACP 経由で使って熟考、相談、探索、独立レビュー、前提検証・反証、または範囲を決めた実装を委譲する。"
 ---
 
 # /claude：Claude Code への相談と実装委譲
 
-`/claude <内容>` は共有agy runnerを通じてClaude Codeへ相談または実装を依頼する入口です。親が範囲、最終判断、受入を持ち、担当の自己申告を受入結果へ変換しません。
+`/claude <内容>` は共有agy runnerを通じてClaudeへ相談・探索・実装などを依頼する入口です。親が範囲、最終判断、受入を持ち、担当の自己申告を受入結果へ変換しません。
 
 ## 用途別カタログ
 
@@ -13,10 +13,9 @@ description: "Google の Claude 枠を先に使い、枯渇時は Claude Code �
 
 ## 経路
 
-起動前に `AGY_CLI_DISABLE_AUTO_UPDATE=1 agy -p "/usage" --output-format json` を実行し、`command.data.groups[]` から `name` が `Claude and GPT models` のgroupを見つけ、その `3p-weekly` と `3p-5h` の `remaining_fraction` を確認します。このprint modeのslash commandは使用量を読み取るだけで、modelを呼びません。
+Google枠にない `fable` と `haiku` は常に `--provider claude` で起動します。`opus` / `sonnet` の起動前に `AGY_CLI_DISABLE_AUTO_UPDATE=1 agy -p "/usage" --output-format json` を実行し、`command.data.groups[]` から `name` が `Claude and GPT models` のgroupを見つけ、その `3p-weekly` と `3p-5h` の `remaining_fraction` を確認します。このprint modeのslash commandは使用量を読み取るだけで、modelを呼びません。
 
 - 両方が0より大きい場合はGoogle枠を使います。共有agy runnerを `--provider agy` で起動し、用途別カタログの `opus` / `sonnet` とeffortを `claude-opus-5-5-<effort>` / `claude-sonnet-5-5-<effort>` に読み替えます。effortは `low`、`medium`、`high` から選び、`xhigh` / `max` は `high` にします。effortはmodel IDに含め、`--effort` は付けません。
-- Google枠にない `fable` は常に `--provider claude` で起動します。
 - どちらかの残量が0なら `--provider claude` で起動します。
 - Google枠のjobが使用量の枯渇で終了した場合は、同じPROMPT、新しい `RUN_ID`、新しい `SESSION_FILE`（または指定なし）で `--provider claude` を起動します。枯渇判定に固定のエラー文字列を使いません。runnerはproviderを自動で切り替えません。
 - Google枠の実装（`--provider agy --mode auto`）では対象 `CWD` がagyのtrusted workspaceであることを確認します。`permission_rejected` が出た場合はtrusted workspaceへの追加を利用者に確認します。
@@ -38,6 +37,8 @@ description: "Google の Claude 枠を先に使い、枯渇時は Claude Code �
 ## 相談の境界と結果
 
 相談・レビュー・前提検証は対象を編集せず、runnerを `--mode plan` で起動します。結果の返却形式と受入境界は用途別カタログに従います。相談結果は受入判定や実装完了の証拠ではありません。
+
+探索は `--mode default` で起動し、対象を編集しません。
 
 ## 実装の境界と受入
 

@@ -1,11 +1,11 @@
 ---
 name: codex
-description: Codex app-serverへ相談、独立レビュー、または範囲を決めた実装を委譲する。Codexを指名した相談・実装・第二意見と、Antigravityが親のときの実装委譲で使う。Codexを指名しない別アプローチや熟考には deepthink を使う。
+description: Codex app-serverへコード調査、相談、独立レビュー、または範囲を決めた実装を委譲する。Codexを指名した相談・実装・第二意見と、Antigravityが親のときのコード調査・実装委譲で使う。Codexを指名しない別アプローチや熟考には deepthink を使う。
 ---
 
 # /codex：Codex への相談と実装委譲
 
-共有原本 `~/.agents/skills/codex/SKILL.md` を先に読み、用途は[用途別カタログ](~/.agents/skills/codex/references/use-cases.md)で選ぶ。相談・実装の入力、model / effort、実行script、受入条件は共有原本と[runner reference](~/.agents/skills/codex/references/runner.md)に従う。選んだカタログ節と必要な専門資料の実体絶対pathをPROMPTへ含め、担当Codex自身が参照できるようにする。Antigravity固有の起動方式だけを本ファイルで定める。
+共有原本 `~/.agents/skills/codex/SKILL.md` を先に読み、用途は[用途別カタログ](~/.agents/skills/codex/references/use-cases.md)で選ぶ。依頼の入力、model / effort、実行script、受入条件は共有原本と[runner reference](~/.agents/skills/codex/references/runner.md)に従う。選んだカタログ節と必要な専門資料の実体絶対pathをPROMPTへ含め、担当Codex自身が参照できるようにする。Antigravity固有の起動方式だけを本ファイルで定める。
 
 ## 起動
 
