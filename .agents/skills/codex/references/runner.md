@@ -13,6 +13,7 @@
 | `--model NAME` | 必須、`[A-Za-z0-9._-]+` |
 | `--effort NAME` | 必須、`[a-z]+` |
 | `--sandbox read-only` | 任意。省略時はCodexのuser configを使う |
+| `--service-tier priority\|ultrafast` | 任意。ユーザーが Fast（`priority`）・Ultrafast（`ultrafast`）の使用を明示的に許可した場合だけ渡す。helper は `thread/start`・`thread/resume` に `serviceTier` と、このjob内だけの `config.features.fast_mode=true`（`priority`）または `config.features.ultrafast_mode=true`（`ultrafast`）を渡します。resume params にも `config` があります。応答の `serviceTier` はrun logとstateに記録し、指定値と異なる場合はrun logに警告を出します。ユーザーのCodex設定ファイルは変更しません。省略時は `serviceTier` と `config` を送らず、Codexのuser configに従います |
 | `--work-dir PATH` | 必須の絶対path。存在しなければ作成。置き場は [pir2/references/sanitized-cwd.md](../../pir2/references/sanitized-cwd.md) に従い、親の `RUN_DIR` があればそれを使い、単発時は `../../pir2/scripts/reserve-run-dir.sh` で確保する |
 | `--run-id ID` | 必須、一意な `[A-Za-z0-9._-]+` |
 | `--session-file PATH` | 任意の絶対path。同じ `SESSION_FILE` は前の文脈が必要な同一jobの継続にだけ使います。無関係な別依頼は新しいthreadで開始します。新規sessionではfileと`.meta`の両方が未作成、resumeでは双方が既存 |

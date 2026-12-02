@@ -176,6 +176,7 @@ def parse_args():
     parser.add_argument("--model", required=True)
     parser.add_argument("--effort", required=True)
     parser.add_argument("--sandbox", choices=("read-only",))
+    parser.add_argument("--service-tier", choices=("priority", "ultrafast"))
     parser.add_argument("--cwd", required=True)
     parser.add_argument("--out-last", required=True)
     parser.add_argument("--out-events", required=True)
@@ -352,6 +353,9 @@ class AppServerClient:
         self.thread_default_effort = "unavailable"
         self.thread_default_effort_source = "unavailable"
         self.thread_default_effort_reason = "thread_start_response_reasoning_effort_missing"
+        self.observed_service_tier = "unavailable"
+        self.observed_service_tier_source = "unavailable"
+        self.observed_service_tier_reason = "thread_start_response_service_tier_missing"
         self.observed_model = "unavailable"
         self.observed_model_source = "unavailable"
         self.observed_model_reason = "same_thread_turn_context_and_turn_response_model_missing"
@@ -425,6 +429,16 @@ class AppServerClient:
                 "app_server.thread_start_response.reasoningEffort"
             )
             self.thread_default_effort_reason = "available"
+        service_tier = (self._string_field(thread, "serviceTier")
+                        or self._string_field(result, "serviceTier"))
+        if service_tier:
+            self.observed_service_tier = service_tier
+            self.observed_service_tier_source = (
+                "app_server.thread_start_response.thread.serviceTier"
+                if self._string_field(thread, "serviceTier") else
+                "app_server.thread_start_response.serviceTier"
+            )
+            self.observed_service_tier_reason = "available"
 
     def capture_turn_response(self, turn, source):
         model = self._string_field(turn, "model")
@@ -779,6 +793,14 @@ class AppServerClient:
                 effort_match_status=self._match_status(
                     self.args.effort, self.observed_effort
                 ),
+                requested_service_tier=self.args.service_tier or "user-config",
+                observed_service_tier=self.observed_service_tier,
+                observed_service_tier_source=self.observed_service_tier_source,
+                observed_service_tier_reason=self.observed_service_tier_reason,
+                service_tier_match_status=(
+                    self._match_status(self.args.service_tier, self.observed_service_tier)
+                    if self.args.service_tier else "not_requested"
+                ),
             )
 
         if snapshot != self.last_state_snapshot:
@@ -851,6 +873,9 @@ class AppServerClient:
             "THREAD_DEFAULT_EFFORT": self.thread_default_effort,
             "THREAD_DEFAULT_EFFORT_SOURCE": self.thread_default_effort_source,
             "THREAD_DEFAULT_EFFORT_REASON": self.thread_default_effort_reason,
+            "OBSERVED_SERVICE_TIER": self.observed_service_tier,
+            "OBSERVED_SERVICE_TIER_SOURCE": self.observed_service_tier_source,
+            "OBSERVED_SERVICE_TIER_REASON": self.observed_service_tier_reason,
             "OBSERVED_MODEL": self.observed_model,
             "OBSERVED_MODEL_SOURCE": self.observed_model_source,
             "OBSERVED_MODEL_REASON": self.observed_model_reason,
@@ -927,6 +952,17 @@ class AppServerClient:
                 "configuration_warning", field="effort", requested=self.args.effort,
                 observed=self.observed_effort, source=self.observed_effort_source,
                 match_status=self._match_status(self.args.effort, self.observed_effort),
+            )
+        if (self.args.service_tier is not None
+                and self.observed_service_tier != self.args.service_tier):
+            self.run_log.info(
+                "configuration_warning", field="service_tier",
+                requested=self.args.service_tier,
+                observed=self.observed_service_tier,
+                source=self.observed_service_tier_source,
+                match_status=self._match_status(
+                    self.args.service_tier, self.observed_service_tier
+                ),
             )
         self.run_log.info(
             "run_end", ended_at=ended_at, elapsed_s=f"{elapsed:.3f}",
@@ -1229,7 +1265,8 @@ class AppServerClient:
                 raise AppServerFailure("interrupted")
             self.run_log.info("turn_request", requested_model=self.args.model,
                               requested_effort=self.args.effort,
-                              requested_sandbox=self.args.sandbox or "user-config")
+                              requested_sandbox=self.args.sandbox or "user-config",
+                              requested_service_tier=self.args.service_tier or "user-config")
             self._maybe_heartbeat(force=True)
             self.start()
             if self.signals.number is not None:
@@ -1253,6 +1290,10 @@ class AppServerClient:
             }
             if self.args.sandbox is not None:
                 thread_params["sandbox"] = self.args.sandbox
+            if self.args.service_tier is not None:
+                thread_params["serviceTier"] = self.args.service_tier
+                feature = "fast_mode" if self.args.service_tier == "priority" else "ultrafast_mode"
+                thread_params["config"] = {"features": {feature: True}}
             if self.args.thread_id:
                 thread_params["threadId"] = self.args.thread_id
                 thread_result = self.request("thread/resume", thread_params)
@@ -1347,6 +1388,7 @@ def main():
                 "REQUESTED_EFFORT_SOURCE=runner.cli.--effort\n"
                 f"REQUESTED_SANDBOX={args.sandbox or 'user-config'}\n"
                 f"REQUESTED_SANDBOX_SOURCE={'runner.cli.--sandbox' if args.sandbox is not None else 'codex.user_config'}\n"
+                f"REQUESTED_SERVICE_TIER={args.service_tier or 'user-config'}\n"
                 "MODEL_MATCH_STATUS=unavailable\n"
                 "EFFORT_MATCH_STATUS=unavailable\n"
                 "RUN_LOG_AVAILABLE=unavailable\n"

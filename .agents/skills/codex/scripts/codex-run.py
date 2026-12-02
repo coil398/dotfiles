@@ -565,6 +565,7 @@ def _summary(paths=None, requested=None, exit_code=None, error=None, session_fil
         "REQUESTED_EFFORT_SOURCE": requested_effort_source,
         "REQUESTED_SANDBOX": requested.get("sandbox", "user-config"),
         "REQUESTED_SANDBOX_SOURCE": requested_sandbox_source,
+        "REQUESTED_SERVICE_TIER": requested.get("service_tier", "user-config"),
         "OBSERVED_MODEL": observed_model,
         "OBSERVED_MODEL_SOURCE": state.get("OBSERVED_MODEL_SOURCE", "unavailable"),
         "OBSERVED_MODEL_REASON": state.get("OBSERVED_MODEL_REASON", "state_not_available"),
@@ -626,6 +627,7 @@ def _parse_args(argv=None):
     parser.add_argument("--model", required=True)
     parser.add_argument("--effort", required=True)
     parser.add_argument("--sandbox", choices=("read-only",))
+    parser.add_argument("--service-tier", choices=("priority", "ultrafast"))
     parser.add_argument("--work-dir", required=True, type=Path)
     parser.add_argument("--run-id", required=True)
     parser.add_argument("--session-file", type=Path)
@@ -784,6 +786,8 @@ def _helper_command(codex_cmd, prompt_file, args, paths):
     ]
     if args.sandbox:
         command.extend(["--sandbox", args.sandbox])
+    if args.service_tier:
+        command.extend(["--service-tier", args.service_tier])
     if args._resume_thread_id:
         command.extend(["--thread-id", args._resume_thread_id])
     return command
@@ -990,6 +994,8 @@ def _worker_args(args, paths, codex_cmd, cwd, resume_thread_id, session_meta, se
     ]
     if args.sandbox:
         command.extend(["--sandbox", args.sandbox])
+    if args.service_tier:
+        command.extend(["--service-tier", args.service_tier])
     if resume_thread_id:
         command.extend(["--_resume-thread-id", resume_thread_id])
     if session_meta is not None:
@@ -1019,6 +1025,7 @@ def _main(args):
         "model": args.model,
         "effort": args.effort,
         "sandbox": args.sandbox or "user-config",
+        "service_tier": args.service_tier or "user-config",
     }
     session_file = args.session_file
     try:
@@ -1098,6 +1105,7 @@ def _main(args):
                state_path=paths["STATE_FILE"],
                started_at=runner_started_at, requested_model=args.model,
                requested_effort=args.effort, requested_sandbox=requested["sandbox"],
+               requested_service_tier=requested["service_tier"],
                cwd=cwd)
 
     try:

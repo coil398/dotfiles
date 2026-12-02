@@ -29,6 +29,7 @@ description: "Codex app-serverへ相談、独立レビュー、または範囲�
 - 定型操作にはscriptを優先し、指定手順の実行を担当に渡す場合は用途別カタログに従います。
 - 使えるモデルは `codex debug models` で確認します。一覧にないモデルは CLI の更新（`codex update`）を先に確認します。
 - 入力不足、要件未決定、権限、環境の問題では model を変更しません。runner は model を自動変更せず、Luna からの引き継ぎは [implementation-delegation SSOT](../delegation/references/implementation-delegation.md#既定の実装担当) の条件に従って親が判断します。
+- 速さの枠は、ユーザーがその作業で Fast・Ultrafast の使用を明示的に許可した場合だけ、runner の `--service-tier` で指定します。Fast は `priority`、Ultrafast は `ultrafast` です。使える枠はモデルごとに違うので、`codex debug models` の `service_tiers` で確認します。許可が無い場合は渡さず、ユーザーの Codex 設定に従います。Codex の設定ファイル（`fast_mode`・`ultrafast_mode` など）は変えません。
 
 ## runner へ渡す入力
 
@@ -39,6 +40,7 @@ description: "Codex app-serverへ相談、独立レビュー、または範囲�
 | `PROMPT` | 既定はfileを `--prompt-file` で渡します。runnerが保存するprompt artifactもPOSIXではmode `0600` です。`--prompt` は秘密を含まない短い問いに限ります。実装は目的・所有ファイル・変更禁止範囲・受入条件・実行する焦点を絞った確認 |
 | `CWD` | 対象リポジトリの絶対 path |
 | `SANDBOX` | 任意。指定時は `read-only`。実装では省略してユーザーの Codex 設定に従う |
+| `SERVICE_TIER` | 任意。上の許可がある場合だけ `priority` または `ultrafast` |
 | `MODEL` / `EFFORT` | 上の表から選んだ組合せ |
 | `WORK_DIR` / `RUN_ID` | `WORK_DIR` は [pir2/references/sanitized-cwd.md](../pir2/references/sanitized-cwd.md) に従う絶対 path。親の `RUN_DIR` があればそれを使い、単発時は `../pir2/scripts/reserve-run-dir.sh` で確保し、同一依頼の継続では同じ `RUN_DIR` を再利用する。`RUN_ID` は一意な `[A-Za-z0-9._-]+` |
 | `SESSION_FILE` | 継続の可能性がある場合に使う絶対 path。初回はfileと`.meta`の両方が未作成、継続時は両方が既存 |
