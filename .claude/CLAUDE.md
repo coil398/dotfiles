@@ -34,7 +34,7 @@
   - 実装担当以外の通常の担当は `model: "opus"` を明示する。判断の重い作業では `model` を省略してメインのmodelを継承する。解決順は呼出時のmodel、担当定義のmodel、`CLAUDE_CODE_SUBAGENT_MODEL`、親sessionのmodel。強制model設定が適用されるときは、その規則も確認する。
   - Agent toolの起動引数に `effort` は、ユーザーが求めた場合を除き加えない。子のeffortは子のmodelの `modelSettings.effortLevel`、なければ最上位の `effortLevel` で決まる。Claude Skillまたはcustom subagentのfrontmatterの `effort` はその実行中に上書きでき、`CLAUDE_CODE_EFFORT_LEVEL` と組織のeffort上限が優先する。
 - 読み取り専用の担当には、対象コード・設定・git・記憶を変更しないことと、書いてよい出力pathをプロンプトで明示する。general-purposeのtoolは起動時に制限できないため、読み取り専用は指示による境界として扱う。
-- 必要な担当だけを起動し、固定人数を目的化しない。レビュー依頼は `reviewer` Skillを使い、観点ごとに独立したレビュー担当を起動する。メイン自身の評価で置き換えない。
+- 必要な担当だけを起動し、固定人数を目的化しない。レビュー依頼は `reviewer` Skillを使い、OpusとSolの独立したレビュー担当を各1体起動する。メイン自身の評価で置き換えない。
 
 ## Skillの振り分け
 
