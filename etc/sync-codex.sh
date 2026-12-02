@@ -356,6 +356,7 @@ preserve_hooks_state_toml() {
 # Codex が毎回 trust を聞いてくるので、既存の生成 config.toml の [projects.*] 節をそのまま引き継ぐ。
 filter_preserved_projects_py() {
   python3 - "$1" <<'PY'
+from __future__ import annotations
 import os
 import re
 import sys
