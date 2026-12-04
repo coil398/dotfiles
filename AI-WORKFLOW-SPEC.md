@@ -122,14 +122,14 @@ PIR²、IR、debug、epic、review-prは共通レビューへ入力を渡し、�
 | Fable | 熟考担当。既定の熟考モデル | `deepthink` → `dotfiles:claude`「熟考」 | Claude Code |
 | Astra | 込み入った幅広い相談 | `dotfiles:codex` `architecture` / `review_wide` | Codex |
 | Opus | 相談、前提検証・反証、独立レビュー | `dotfiles:claude` 各相談・レビュー用途 | Google「Claude and GPT models」、枯渇時はClaude Code |
-| Carbon | 第二意見 | 共有 `agy` Skill の相談配分 | Google「Gemini Models」 |
+| Carbon | 第二意見、相談・反証・独立レビュー・設計相談・熟考・探索の最終フォールバック | 共有 agy Skill（consult / 探索は consult_light） | Google「Gemini Models」 |
 | Luna | 手順まで決まった実装、コードの経路・仕組みの調査 | `dotfiles:codex`「範囲を決めた実装」「コード調査」（`worker`） | Codex |
 | Sonnet | 目的・完了条件が決まり、既存パターン内で手順を任せる実装 | `dotfiles:claude`「範囲を決めた実装」 | Google「Claude and GPT models」、枯渇時はClaude Code |
 | Sol | 原因・設計の判断を伴う実装、能力不足によるLuna・Sonnetからの引き継ぎ | `dotfiles:codex`「範囲を決めた実装」（`expert`）、`implementation handoff` | Codex |
 | Haiku | 所在の探索、横断検索、ログの絞り込み | `dotfiles:claude`「探索」 | Claude Code |
-| Hydrogen | Codex枠とClaudeの両枠が尽きた後の最後の実装 | 共有 `agy` Skill の「範囲を決めた実装」（high / auto） | Google「Gemini Models」 |
+| Hydrogen | Codex枠とClaudeの両枠が尽きた後、または明示指定時の実装 | 共有 agy Skill の「範囲を決めた実装」（high / 難所は xhigh、auto） | Google「Gemini Models」 |
 
-実装の担当選択・使用量枯渇時の切り替え・引き継ぎは[既定の実装担当](.agents/skills/delegation/references/implementation-delegation.md#既定の実装担当)に従います。
+フォールバック順とユーザーが明示したモデルの優先は、[Antigravityの規則](.gemini/config/plugins/dotfiles/rules/AGENTS.md)および[既定の実装担当](.agents/skills/delegation/references/implementation-delegation.md)に従います。
 
 ### runtime固有の例外
 
