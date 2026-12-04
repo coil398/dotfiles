@@ -28,7 +28,8 @@ var logEnabled = true
 func usage(_ stream: FileHandle = .standardOutput) {
     let s = """
     Usage:
-      display-reset [reconnect] [--display <serial>]
+      display-reset [mode] [--display <serial>]
+      display-reset reconnect [--display <serial>]
       display-reset status
       display-reset mode [--display <serial>]
       display-reset sleep
@@ -139,7 +140,7 @@ func reconcile(_ saved: [DisplayRecord]) -> Int {
 
 let args = Array(CommandLine.arguments.dropFirst())
 if args == ["-h"] || args == ["--help"] { usage(); exit(0) }
-let command = args.first ?? "reconnect"
+let command = args.first == nil || args.first == "--display" ? "mode" : args[0]
 if command == "status" {
     guard args.count == 1 else { usage(.standardError); exit(2) }
     logEnabled = false; reportStatus("status"); exit(0)
