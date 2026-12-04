@@ -86,7 +86,7 @@ PIR²、IR、debug、epic、review-prは共通レビューへ入力を渡し、�
 
 小変更は短い確認で進める。IR、debug、epic、writing-plan、deepplanは必要な場合だけPIR²の同じ専門検討手順を読む。実施済みの検討を工程名の違いで繰り返さず、通常の専門検討にdeepplan・特定モデル・外部Codex CLIを必須化しない。
 
-最終レビューは、reviewerが実差分から選んだ基本観点（明示指定があればその観点）を、OpusとSolの独立した担当がそれぞれ全観点について評価し、追加観点も同Skillの選定に従う。実装が条件を満たすかと、その条件・設計が正しいかを両方検証する。重い設計判断は事前検討と別コンテキストで評価し、先行評価の結論を渡して誘導しない。親は採否を一次根拠と照合し、一つの修正方針を実装者へ返す。修正後は影響した観点・挙動だけ再確認する。
+最終レビューは、reviewerが実差分から選んだ基本観点（明示指定があればその観点）を、既定ではOpusとSolの独立した担当がそれぞれ全観点について評価し（明示指定や枯渇時の代替は`reviewer`正本と各runtimeの規則に従う）、追加観点も同Skillの選定に従う。実装が条件を満たすかと、その条件・設計が正しいかを両方検証する。重い設計判断は事前検討と別コンテキストで評価し、先行評価の結論を渡して誘導しない。親は採否を一次根拠と照合し、一つの修正方針を実装者へ返す。修正後は影響した観点・挙動だけ再確認する。
 
 ## スキル
 
@@ -122,14 +122,14 @@ PIR²、IR、debug、epic、review-prは共通レビューへ入力を渡し、�
 | Fable | 熟考担当。既定の熟考モデル | `deepthink` → `dotfiles:claude`「熟考」 | Claude Code |
 | Astra | 込み入った幅広い相談 | `dotfiles:codex` `architecture` / `review_wide` | Codex |
 | Opus | 相談、前提検証・反証、独立レビュー | `dotfiles:claude` 各相談・レビュー用途 | Google「Claude and GPT models」、枯渇時はClaude Code |
-| Carbon | 第二意見 | 共有 `agy` Skill の相談配分 | Google「Gemini Models」 |
+| Carbon | 第二意見、相談・反証・独立レビュー・設計相談・熟考・探索の最終フォールバック | 共有 `agy` Skill（`consult` / 探索は `consult_light`） | Google「Gemini Models」 |
 | Luna | 手順まで決まった実装、コードの経路・仕組みの調査 | `dotfiles:codex`「範囲を決めた実装」「コード調査」（`worker`） | Codex |
 | Sonnet | 目的・完了条件が決まり、既存パターン内で手順を任せる実装 | `dotfiles:claude`「範囲を決めた実装」 | Google「Claude and GPT models」、枯渇時はClaude Code |
 | Sol | 原因・設計の判断を伴う実装、能力不足によるLuna・Sonnetからの引き継ぎ | `dotfiles:codex`「範囲を決めた実装」（`expert`）、`implementation handoff` | Codex |
 | Haiku | 所在の探索、横断検索、ログの絞り込み | `dotfiles:claude`「探索」 | Claude Code |
-| Hydrogen | Codex枠とClaudeの両枠が尽きた後の最後の実装 | 共有 `agy` Skill の「範囲を決めた実装」（high / auto） | Google「Gemini Models」 |
+| Hydrogen | Codex枠とClaudeの両枠が尽きた後、または明示指定時の実装 | 共有 `agy` Skill の「範囲を決めた実装」（`high` / 難所は `xhigh`、`auto`） | Google「Gemini Models」 |
 
-実装の担当選択・使用量枯渇時の切り替え・引き継ぎは[既定の実装担当](.agents/skills/delegation/references/implementation-delegation.md#既定の実装担当)に従います。
+実装の担当選択・切り替え・引き継ぎは[既定の実装担当](.agents/skills/delegation/references/implementation-delegation.md#既定の実装担当)、レビュー・相談・熟考・探索のフォールバックとユーザーが明示したモデルの優先は[Antigravityの規則](.gemini/config/plugins/dotfiles/rules/AGENTS.md)に従います。
 
 ### runtime固有の例外
 
@@ -162,7 +162,7 @@ Claude native入口、submoduleのSkill、`.system`、インストール済み�
 - 実装担当の既定だけは[implementation-delegation.md](.agents/skills/delegation/references/implementation-delegation.md)の「既定の実装担当」をSSOTとする。その他のruntime・担当のmodel/effort既定は引き続きruntime設定で決め、Skillにmodel表は置かない。例外は「そのモデルであること自体が目的」の場合だけ（Cursor探索担当の`composer-2.5[]`、reviewerのOpus・Sol各1体）。
 - 難しい作業は、親が起動時にmodel・effortを明示して上書きする。起動時のeffort指定を使うかは各runtimeの方針に従う（Claudeは`.claude/CLAUDE.md`）。入力不足・権限・環境の失敗はモデル不足として扱わない。
 - 委任した子の読み取り専用は、Claude・Codex・Cursor（`explorer`以外）では指示による境界であり、技術的な強制ではない。プロンプトで編集禁止と書いてよい出力パスを明示し、親が返却後に`git status`とdiffで確認する。
-- 必要な観点と子の人数は別の入力である。固定人数を目的化しない。ただしレビューは、OpusとSolの独立した子を1体ずつ起動し、それぞれに選んだ全観点を渡す（`reviewer` Skill）。
+- 必要な観点と子の人数は別の入力である。固定人数を目的化しない。ただしレビューは、既定ではOpusとSolの独立した子を1体ずつ起動し、それぞれに選んだ全観点を渡す（代替・明示指定を含め`reviewer` Skillに従う）。
 
 ### 工程に応じた能力の配分
 
@@ -252,7 +252,7 @@ Claude native入口、submoduleのSkill、`.system`、インストール済み�
 5. 親が[tester](.agents/skills/tester/SKILL.md)の進行を使い、実行者に`test-procedure.md`と実在するコマンド・許可した出力範囲を渡す。
 6. 長期作業の中断・再開は全runtime共通の[handoff.md](.agents/skills/pir2/references/handoff.md)を読む。run 記録と一時作業dirの置き場正本は[sanitized-cwd.md](.agents/skills/pir2/references/sanitized-cwd.md)（予約スクリプト `reserve-run-dir.sh`、掃除は `bin/clean-ai-runs`）。終了時に[experimental.md](.agents/skills/pir2/references/experimental.md)のActiveな実験を確認し、対象なら`~/.local/state/ai-workflow/experimental-observations.md`へ観測を1件記録する。
 
-最終レビューの担当構成（Opus・Sol各1体）はreviewerの正本に従う。
+最終レビューの既定構成（Opus・Sol各1体）と代替・明示指定の扱いはreviewerの正本に従う。
 
 ### research
 

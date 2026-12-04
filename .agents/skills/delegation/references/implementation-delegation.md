@@ -20,7 +20,7 @@ Luna への 1 job は 1 段（1 commit 相当の変更とその確認）に絞�
 |---|---|---|
 | Claude Code | 共有 `/codex` runner の `gpt-6-luna`（effort は共有 Codex の worker の目安で選ぶ） | `--claude` で Sonnet（`general-purpose` に `model: "sonnet"` を指定） |
 | Codex | dotfiles の Codex native collaboration 設定にある既定 | — |
-| Antigravity | 下表からLuna・Sonnet・Solを選ぶ | Codex枠が尽きたら`dotfiles:claude`の実装（Lunaの作業はSonnet、Solの作業はOpus）。Claudeの両枠が尽きたらSonnetの作業はSol。Codex枠とClaudeの両枠が尽きたら共有`agy` SkillでHydrogen high / auto |
+| Antigravity | 下表からLuna・Sonnet・Solを選ぶ | Codex枠が尽きたら`dotfiles:claude`の実装（Lunaの作業はSonnet、Solの作業はOpus）。Claudeの両枠が尽きたらSonnetの作業はSol。Codex枠とClaudeの両枠が尽きたら共有`agy` SkillでHydrogen high / auto（Sol相当の難所はxhigh） |
 | その他 | 各runtimeの既存primitive | — |
 
 Antigravityでは親が依頼時点で具体化できる範囲を基準に選ぶ。次の配分は運用の振り返りで見直す目安とする。
@@ -35,9 +35,13 @@ AntigravityからのClaude実装は、GoogleのClaude枠を先に使い切り、
 
 Claude Code でユーザーが選んだ実装担当は、そのセッションで指定を変更するまで使う。`--codex` は既定経路の明示。能力不足によるLunaからの引き継ぎ先は親runtimeにかかわらずSol / highとし、AntigravityのSonnetからの引き継ぎも同じ経路を使う。
 
+Codex枠が尽きている場合の引き継ぎ先は、Claudeの両枠のどちらかが残っていればOpus、Claudeの両枠も尽きていればHydrogen xhigh / autoとする（Hydrogen highからの能力不足による引き継ぎ先もHydrogen xhigh / auto）。最初からSol相当の難所としてHydrogen xhighを選ぶのは枯渇時の初期配分であり、能力不足による引き継ぎとは別に扱う。
+
+Antigravityでユーザーが特定の実装モデルを明示した場合は、既定や枯渇順にかかわらずそのモデルを使う。
+
 引き継ぎは、runnerが `wait_status=completed` かつ `done.created=true` で終了し、`EXIT` とDONE markerの値が一致したjob（`EXIT=0`、またはturnが正常終了しなかったjob: Codexのturn failed、agyの `EXIT=3`）の後に、親が実差分とレビュー・テストから実装能力の不足と判断した場合に限る。新しいRUN_IDで先行diffと失敗内容を渡す。invocation error、`worker_start_failed`（EXIT=125・DONEなし）、timeout、supervisor異常終了、wait error、環境・CLI・認証・入力の失敗、およびagyの `permission_rejected` 警告（trusted workspaceでない等の環境要因）では引き継がない。
 
-Codexの使用量枯渇による切り替えは能力不足の引き継ぎとは別に扱い、Codex runner jobが使用量上限で終了したとき、または親が上限到達を確認したときに行う。
+CodexやClaude Codeの使用量枯渇による切り替えは能力不足の引き継ぎとは別に扱う。Codex runnerまたはClaude Code ACP providerのjobが失敗し、runner要約の `run.failure`・`final_response.body`・`STDERR_FILE` などの実出力から使用量上限への到達を確認したとき（固定のエラー文字列には依存しない）、または各CLIの使用量確認で上限到達を確認したときに切り替える。
 
 ## 経路の選択
 
@@ -66,7 +70,7 @@ Codexの使用量枯渇による切り替えは能力不足の引き継ぎとは
 
 reviewer/tester の FAIL は、親が報告と実差分・仕様・再現結果を照合して根本原因を特定し、`../../reviewer/references/finding-reconciliation.md` の手順で指摘の採否と相反する案を裁定し、その結果を実装者へ返す。
 
-担当の終了はruntimeの終了状態で判定する。agy runnerのjobの終了判定は`../../agy/references/runner.md`、Codex runnerのjobは`../../codex/references/runner.md`の終了契約に従う。runner jobでDONEが出ていない場合の扱いはrunner referenceの終了契約に従う。`invocation_error`と`worker_start_failed`はjob未開始なので、原因確認後にこの節の再試行規則に従う。未終了jobがあるCWDには再委譲しない。終了確認後に再委譲する場合は、先行diff・失敗内容・未完了部分を新しい担当へ渡し、runnerでは新しい`RUN_ID`を使う。委譲できる経路がある限り親は肩代わりして書き込まず、この再委譲ではmodelを変えない。
+担当の終了はruntimeの終了状態で判定する。agy runnerのjobの終了判定は`../../agy/references/runner.md`、Codex runnerのjobは`../../codex/references/runner.md`の終了契約に従う。runner jobでDONEが出ていない場合の扱いはrunner referenceの終了契約に従う。`invocation_error`と`worker_start_failed`はjob未開始なので、原因確認後にこの節の再試行規則に従う。未終了jobがあるCWDには再委譲しない。終了確認後に再委譲する場合は、先行diff・失敗内容・未完了部分を新しい担当へ渡し、runnerでは新しい`RUN_ID`を使う。委譲できる経路がある限り親は肩代わりして書き込まず、「既定の実装担当」の能力不足による引き継ぎ条件に当たる場合を除き、この再委譲ではmodelを変えない。
 
 修正後は影響した reviewer 観点と挙動だけを再確認し、無関係な担当を機械的に全再実行しない。同じ呼び出しを原因不明のまま繰り返さず、同じ失敗が続いた場合は実測した blocker と選択肢を親が報告する。原因が特定され、変更後に成功する合理的な根拠がある場合だけ再試行する。
 
