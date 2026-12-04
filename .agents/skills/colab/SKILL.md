@@ -1,11 +1,14 @@
 ---
 name: colab
-description: "Google Colab の CPU/GPU/TPU VM でローカルのスクリプトを実行し、成果物を回収する。GPU学習・大きな推論・重い数値計算をローカルより速く回したい依頼で使う。AIへの相談・実装委譲は agy または codex を使う。"
+description: "Google Colab の CPU/GPU/TPU VM で計算を実行し、成果物を回収する。Drive のデータを読む計算は名前付きセッション 1 台を使い回す。GPU学習・大きな推論・重い数値計算をローカルより速く回したい依頼で使う。AIへの相談・実装委譲は agy または codex を使う。"
 ---
 
 # /colab：Google Colab VM での計算実行
 
-ローカルのスクリプト一式を Google Colab の VM（CPU/GPU/TPU）へ送り、実行結果と成果物を回収して VM を解放します。実行管理には [`scripts/colab-job.py`](scripts/colab-job.py) を使います。
+Google Colab の VM（CPU/GPU/TPU）で計算を実行し、成果物を回収します。実行の形は 2 つです。
+
+- Drive のデータを読む計算: 名前付きセッション 1 台を立て、Drive をマウントして使い回す。手順は [references/session-drive.md](references/session-drive.md)。
+- 入力を job に同梱できる単発の計算: [`scripts/colab-job.py`](scripts/colab-job.py) が 1 回ごとに VM を立てて解放する。
 
 ## 使う場面・使わない場面
 
@@ -14,13 +17,13 @@ description: "Google Colab の CPU/GPU/TPU VM でローカルのスクリプト�
 
 ## 前提と認証
 
-- CLI は `google-colab-cli`（`colab`）を使う。WSL など OS keyring が無い環境では `uv tool install google-colab-cli --with keyrings.alt` で file backend を入れる。
+- CLI は `google-colab-cli`（`colab`）を `uv tool install google-colab-cli --with keyrings.alt` で入れる。`keyrings.alt` が無いと OAuth token が保存されず、毎回認証を求められる。
 - CLI 認証は既定の `oauth2` を使う。他ツールの認証状態を変えるため ADC を作り直さない。
-- トークンが無い場合や失効している場合は、親が `colab whoami` を入力待ちで起動し、出力された認可 URL だけをユーザーへ渡す。受け取ったコードを標準入力へ入力して認証を完了させる。
+- トークンが無い場合や失効している場合は、親が `colab whoami` を入力待ちで起動し、出力された認可 URL をエージェント自身が操作するブラウザで開いて許可し、表示されたコードを標準入力へ入力する。Drive の同意も同じく自分で済ませ、ユーザーに URL を開かせない。
 
 ## 起動前の確認
 
-- 実行前に `colab usage` で compute unit 残高を確認する。
+- 実行の前後に `colab usage` で compute unit 残高を読み、消費した量を報告する。
 - accelerator は必要最小限を選ぶ。既定は CPU とし、GPU が必要な場合は `T4` から検討する。`L4` / `G4` / `A100` / `H100` や TPU（`v5e1` / `v6e1`）は計算量やメモリが明確に要る場合だけ指定する。
 - `colab new` が 400 で失敗した場合は権限・枠不足のため、別の accelerator を勝手に選ばずユーザーへ返して判断を仰ぐ。
 
@@ -55,4 +58,3 @@ description: "Google Colab の CPU/GPU/TPU VM でローカルのスクリプト�
 - `colab repl`
 - `--` 無しの `colab ssh`
 - `colab auth`
-- `colab drivemount`
