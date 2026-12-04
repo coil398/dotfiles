@@ -20,7 +20,7 @@ Luna への 1 job は 1 段（1 commit 相当の変更とその確認）に絞�
 |---|---|---|
 | Claude Code | 共有 `/codex` runner の `gpt-6-luna`（effort は共有 Codex の worker の目安で選ぶ） | `--claude` で Sonnet（`general-purpose` に `model: "sonnet"` を指定） |
 | Codex | dotfiles の Codex native collaboration 設定にある既定 | — |
-| Antigravity | 下表からLuna・Sonnet・Solを選ぶ | Codex枠が尽きたら`dotfiles:claude`の実装（Lunaの作業はSonnet、Solの作業はOpus）。Claudeの両枠が尽きたらSonnetの作業はSol。Codex枠とClaudeの両枠が尽きたら共有`agy` SkillでHydrogen high / auto |
+| Antigravity | 下表からLuna・Sonnet・Solを選ぶ | Codex枠が尽きたら`dotfiles:claude`の実装（Lunaの作業はSonnet、Solの作業はOpus）。Claudeの両枠が尽きたらSonnetの作業はSol。Codex枠とClaudeの両枠が尽きたら共有`agy` SkillでHydrogen high / auto（Sol相当の難所はxhigh） |
 | その他 | 各runtimeの既存primitive | — |
 
 Antigravityでは親が依頼時点で具体化できる範囲を基準に選ぶ。次の配分は運用の振り返りで見直す目安とする。
@@ -34,6 +34,8 @@ Antigravityでは親が依頼時点で具体化できる範囲を基準に選ぶ
 AntigravityからのClaude実装は、GoogleのClaude枠を先に使い切り、枯渇時にClaude Codeへ切り替える。他の親runtimeから共有`agy` Skillへ実装を委譲する場合も、Codex枠とClaudeの両枠が尽きた後にHydrogen high / autoを使い、難所は共有`agy` Skillの配分に従いxhighを選べる。
 
 Claude Code でユーザーが選んだ実装担当は、そのセッションで指定を変更するまで使う。`--codex` は既定経路の明示。能力不足によるLunaからの引き継ぎ先は親runtimeにかかわらずSol / highとし、AntigravityのSonnetからの引き継ぎも同じ経路を使う。
+
+Antigravityでユーザーが特定の実装モデルを明示した場合は、既定や枯渇順にかかわらずそのモデルを使う。
 
 引き継ぎは、runnerが `wait_status=completed` かつ `done.created=true` で終了し、`EXIT` とDONE markerの値が一致したjob（`EXIT=0`、またはturnが正常終了しなかったjob: Codexのturn failed、agyの `EXIT=3`）の後に、親が実差分とレビュー・テストから実装能力の不足と判断した場合に限る。新しいRUN_IDで先行diffと失敗内容を渡す。invocation error、`worker_start_failed`（EXIT=125・DONEなし）、timeout、supervisor異常終了、wait error、環境・CLI・認証・入力の失敗、およびagyの `permission_rejected` 警告（trusted workspaceでない等の環境要因）では引き継がない。
 
