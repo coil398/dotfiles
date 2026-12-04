@@ -1,6 +1,6 @@
 ---
 name: agy
-description: "agy（Antigravity CLI）へACP経由で相談・思考、またはCodex枠とClaude枠が尽きた後の実装を委譲する。Gemini Carbon、最後の実装用Hydrogen、またはagy経由のClaude Opus/Sonnetを指名した依頼で使う。Codexへの委譲は codex、Devin等その他のCLIは agent-cli、指名のない熟考は deepthink を使う。"
+description: "agy（Antigravity CLI）へACP経由で相談・思考、またはCodex枠とClaudeの両枠が尽きた後の実装を委譲する。Gemini Carbon、最後の実装用Hydrogen、またはagy経由のClaude Opus/Sonnetを指名した依頼で使う。Codexへの委譲は codex、Devin等その他のCLIは agent-cli、指名のない熟考は deepthink を使う。"
 ---
 
 # /agy：Antigravity CLI への相談と実装委譲
@@ -14,7 +14,7 @@ description: "agy（Antigravity CLI）へACP経由で相談・思考、または
 ## 経路
 
 - 相談・思考・レビューは相談役の Carbon（用途別カタログの `consult` 配分、`gemini-4-carbon-high`）を `--mode plan` で runner へ委譲します。軽い相談や探索フォールバックでは `consult_light`（`gemini-4-carbon-medium`）を使います。`plan` はworkspaceを編集しない読み取り中心のmodeですが、OS sandboxではありません。親は相談jobの前後で `git status` を照合します。
-- Codex枠とClaude枠が両方尽きた後、またはユーザーがHydrogenを明示指定した場合の実装は、Hydrogen（`implement` 配分、`gemini-4-hydrogen-high`。難所は `implement_hard` の `gemini-4-hydrogen-xhigh`）を `--mode auto` で委譲します。対象 `CWD` はagyのtrusted workspaceである必要があります。summaryに `permission_rejected` が出て作業が進んでいない場合は、trusted workspaceへの追加をユーザーに判断してもらい、新しい `RUN_ID` で再実行します。
+- Codex枠とClaudeの両枠が両方尽きた後、またはユーザーがHydrogenを明示指定した場合の実装は、Hydrogen（`implement` 配分、`gemini-4-hydrogen-high`。難所は `implement_hard` の `gemini-4-hydrogen-xhigh`）を `--mode auto` で委譲します。対象 `CWD` はagyのtrusted workspaceである必要があります。summaryに `permission_rejected` が出て作業が進んでいない場合は、trusted workspaceへの追加をユーザーに判断してもらい、新しい `RUN_ID` で再実行します。
 - Claude Opus/Sonnet も[用途別カタログ](references/use-cases.md#モデルと推論量)の配分で同じ runner から使えます。
 - Codex runtimeでは本Skillを使いません（`etc/sync-codex.sh` が無効化します）。agy内からの再委譲はrunnerの前置きで禁止します。
 - background完了通知が利用できる場合は、通知を受け取る実行方法でrunnerを起動し、待たずに別作業へ進みます。
