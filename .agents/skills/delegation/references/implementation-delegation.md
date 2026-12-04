@@ -35,11 +35,14 @@ AntigravityからのClaude実装は、GoogleのClaude枠を先に使い切り、
 
 Claude Code でユーザーが選んだ実装担当は、そのセッションで指定を変更するまで使う。`--codex` は既定経路の明示。能力不足によるLunaからの引き継ぎ先は親runtimeにかかわらずSol / highとし、AntigravityのSonnetからの引き継ぎも同じ経路を使う。
 
+Codex枠が尽きている場合の引き継ぎ先は、Claudeの両枠のどちらかが残っていればOpus、Claudeの両枠も尽きていればHydrogen xhigh / autoとする（Hydrogen highからの能力不足による引き継ぎ先もHydrogen xhigh / auto）。最初からSol相当の難所としてHydrogen xhighを選ぶのは枯渇時の初期配分であり、能力不足による引き継ぎとは別に扱う。
+
 Antigravityでユーザーが特定の実装モデルを明示した場合は、既定や枯渇順にかかわらずそのモデルを使う。
 
 引き継ぎは、runnerが `wait_status=completed` かつ `done.created=true` で終了し、`EXIT` とDONE markerの値が一致したjob（`EXIT=0`、またはturnが正常終了しなかったjob: Codexのturn failed、agyの `EXIT=3`）の後に、親が実差分とレビュー・テストから実装能力の不足と判断した場合に限る。新しいRUN_IDで先行diffと失敗内容を渡す。invocation error、`worker_start_failed`（EXIT=125・DONEなし）、timeout、supervisor異常終了、wait error、環境・CLI・認証・入力の失敗、およびagyの `permission_rejected` 警告（trusted workspaceでない等の環境要因）では引き継がない。
 
 Codexの使用量枯渇による切り替えは能力不足の引き継ぎとは別に扱い、Codex runner jobが使用量上限で終了したとき、または親が上限到達を確認したときに行う。
+Claude Codeの使用量枯渇も同様に、Claude Codeのjobが使用量上限で終了したとき、または親が上限到達を確認したときに切り替える。
 
 ## 経路の選択
 
