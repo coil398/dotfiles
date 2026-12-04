@@ -1,0 +1,217 @@
+#!/usr/bin/env swift
+import AppKit
+import CoreGraphics
+import Foundation
+
+typealias ConfigureDisplayEnabled = @convention(c) (CGDisplayConfigRef?, CGDirectDisplayID, Bool) -> CGError
+
+struct DisplayRecord {
+    let id: CGDirectDisplayID
+    let serial: UInt32
+    let vendor: UInt32
+    let model: UInt32
+    let main: Bool
+    let active: Bool
+    let asleep: Bool
+    let origin: CGPoint
+    let mode: CGDisplayMode?
+}
+
+let stateRoot = ProcessInfo.processInfo.environment["XDG_STATE_HOME"] ?? NSHomeDirectory() + "/.local/state"
+let stateDir = URL(fileURLWithPath: stateRoot).appendingPathComponent("display-reset")
+let disabledFile = stateDir.appendingPathComponent("disabled-ids")
+let logFile = stateDir.appendingPathComponent("display-reset.log")
+let runID = ISO8601DateFormatter().string(from: Date()).replacingOccurrences(of: ":", with: "")
+let startTime = Date()
+var logEnabled = true
+
+func usage(_ stream: FileHandle = .standardOutput) {
+    let s = """
+    Usage:
+      display-reset [reconnect] [--display <serial>]
+      display-reset status
+      display-reset mode [--display <serial>]
+      display-reset sleep
+      display-reset restore
+      display-reset -h | --help
+    """
+    stream.write(Data((s + "\n").utf8))
+}
+
+func log(_ level: String, _ event: String, _ fields: [String: String] = [:]) {
+    let ts = ISO8601DateFormatter().string(from: Date())
+    let suffix = fields.keys.sorted().map { "\($0)=\(fields[$0]!)" }.joined(separator: " ")
+    let line = "\(ts) \(level) \(event) run=\(runID)" + (suffix.isEmpty ? "" : " \(suffix)") + "\n"
+    FileHandle.standardError.write(Data(line.utf8))
+    if logEnabled {
+        do {
+            try FileManager.default.createDirectory(at: stateDir, withIntermediateDirectories: true)
+            if !FileManager.default.fileExists(atPath: logFile.path) { FileManager.default.createFile(atPath: logFile.path, contents: nil) }
+            let handle = try FileHandle(forWritingTo: logFile)
+            defer { try? handle.close() }
+            try handle.seekToEnd()
+            try handle.write(contentsOf: Data(line.utf8))
+        } catch {
+            FileHandle.standardError.write(Data("log_write_failed run=\(runID) error=\(error)\n".utf8))
+        }
+    }
+}
+
+func modeID(_ mode: CGDisplayMode?) -> Int32 { mode?.ioDisplayModeID ?? -1 }
+func modeText(_ mode: CGDisplayMode?) -> String {
+    guard let m = mode else { return "none" }
+    return "\(m.width)x\(m.height),\(m.pixelWidth)x\(m.pixelHeight),\(m.refreshRate),\(m.ioDisplayModeID)"
+}
+func records() -> [DisplayRecord] {
+    var count: UInt32 = 0
+    guard CGGetOnlineDisplayList(0, nil, &count) == .success else { return [] }
+    var ids = [CGDirectDisplayID](repeating: 0, count: Int(count))
+    guard CGGetOnlineDisplayList(count, &ids, &count) == .success else { return [] }
+    return ids.prefix(Int(count)).map { id in
+        let b = CGDisplayBounds(id)
+        return DisplayRecord(id: id, serial: CGDisplaySerialNumber(id), vendor: CGDisplayVendorNumber(id), model: CGDisplayModelNumber(id), main: CGDisplayIsMain(id) != 0, active: CGDisplayIsActive(id) != 0, asleep: CGDisplayIsAsleep(id) != 0, origin: b.origin, mode: CGDisplayCopyDisplayMode(id))
+    }
+}
+
+func fields(_ r: DisplayRecord) -> [String: String] {
+    ["id": "\(r.id)", "serial": "\(r.serial)", "vendor": "\(r.vendor)", "model": "\(r.model)", "main": "\(r.main)", "active": "\(r.active)", "asleep": "\(r.asleep)", "mode": modeText(r.mode), "origin": "\(r.origin.x),\(r.origin.y)"]
+}
+func reportStatus(_ event: String) {
+    for r in records() {
+        if logEnabled { log("INFO", event, fields(r)) }
+        else {
+            let f = fields(r)
+            print("id=\(f["id"]!) vendor=\(f["vendor"]!) model=\(f["model"]!) serial=\(f["serial"]!) main=\(f["main"]!) active=\(f["active"]!) asleep=\(f["asleep"]!) mode=\(f["mode"]!) origin=\(f["origin"]!)")
+        }
+    }
+}
+func cError(_ code: CGError) -> String { "\(code.rawValue)" }
+func configure(_ body: (CGDisplayConfigRef?) -> CGError) -> (CGError, Double) {
+    let t = Date()
+    var config: CGDisplayConfigRef?
+    let begin = CGBeginDisplayConfiguration(&config)
+    if begin != .success { return (begin, Date().timeIntervalSince(t) * 1000) }
+    let result = body(config)
+    if result != .success { CGCancelDisplayConfiguration(config); return (result, Date().timeIntervalSince(t) * 1000) }
+    let complete = CGCompleteDisplayConfiguration(config, .forSession)
+    return (complete, Date().timeIntervalSince(t) * 1000)
+}
+func stateIDs() -> [CGDirectDisplayID] {
+    (try? String(contentsOf: disabledFile, encoding: .utf8).split(whereSeparator: \.isNewline).compactMap { UInt32($0) }) ?? []
+}
+func writeState(_ ids: [CGDirectDisplayID]) -> Bool {
+    do {
+        try FileManager.default.createDirectory(at: stateDir, withIntermediateDirectories: true)
+        try (ids.map(String.init).joined(separator: "\n") + (ids.isEmpty ? "" : "\n")).write(to: disabledFile, atomically: true, encoding: .utf8)
+        return true
+    } catch { log("ERROR", "state_write_failed", ["error": "\(error)"]); return false }
+}
+func appendState(_ id: CGDirectDisplayID) -> Bool { var ids = stateIDs(); if !ids.contains(id) { ids.append(id); return writeState(ids) }; return true }
+func removeState(_ id: CGDirectDisplayID) { _ = writeState(stateIDs().filter { $0 != id }) }
+func restore() -> Int {
+    var failed = 0
+    for id in stateIDs() {
+        let (err, ms) = configure { CGSConfigureDisplayEnabled($0, id, true) }
+        log(err == .success ? "INFO" : "ERROR", "restore_enable", ["id": "\(id)", "cgerror": cError(err), "elapsed_ms": "\(Int(ms))"])
+        if err == .success { removeState(id) } else { failed += 1 }
+    }
+    return failed
+}
+func current(_ serial: UInt32) -> DisplayRecord? { records().first { $0.serial == serial } }
+func reconcile(_ saved: [DisplayRecord]) -> Int {
+    var failures = 0
+    for old in saved {
+        guard let now = current(old.serial) else { log("WARNING", "display_missing", ["serial": "\(old.serial)"]); continue }
+        if now.origin != old.origin {
+            let (err, ms) = configure { CGConfigureDisplayOrigin($0, now.id, Int32(old.origin.x), Int32(old.origin.y)) }
+            log(err == .success ? "INFO" : "ERROR", "restore_origin", ["serial": "\(old.serial)", "id": "\(now.id)", "cgerror": cError(err), "elapsed_ms": "\(Int(ms))"])
+            if err != .success { failures += 1 }
+        }
+    }
+    for old in saved {
+        guard let now = current(old.serial) else { continue }
+        if now.origin != old.origin || modeID(now.mode) != modeID(old.mode) {
+            log("WARNING", "display_mismatch", ["serial": "\(old.serial)", "expected_origin": "\(old.origin.x),\(old.origin.y)", "actual_origin": "\(now.origin.x),\(now.origin.y)", "expected_mode_id": "\(modeID(old.mode))", "actual_mode_id": "\(modeID(now.mode))"])
+        }
+    }
+    return failures
+}
+
+let args = Array(CommandLine.arguments.dropFirst())
+if args == ["-h"] || args == ["--help"] { usage(); exit(0) }
+let command = args.first ?? "reconnect"
+if command == "status" {
+    guard args.count == 1 else { usage(.standardError); exit(2) }
+    logEnabled = false; reportStatus("status"); exit(0)
+}
+var displaySerial: UInt32? = nil
+var valid = ["reconnect", "mode", "sleep", "restore"].contains(command)
+var i = command == (args.first ?? "") ? 1 : 0
+while i < args.count {
+    if args[i] == "--display", i + 1 < args.count, let n = UInt32(args[i + 1]), (command == "reconnect" || command == "mode"), displaySerial == nil { displaySerial = n; i += 2 }
+    else { valid = false; break }
+}
+guard valid else { usage(.standardError); exit(2) }
+if command == "sleep", displaySerial != nil { usage(.standardError); exit(2) }
+guard let handle = dlopen("/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics", RTLD_NOW), let sym = dlsym(handle, "CGSConfigureDisplayEnabled") else {
+    fputs("CGSConfigureDisplayEnabled unavailable\n", stderr); exit(1)
+}
+let CGSConfigureDisplayEnabled = unsafeBitCast(sym, to: ConfigureDisplayEnabled.self)
+log("INFO", "start", ["command": command, "args": args.joined(separator: ",")])
+reportStatus("status_start")
+var failed = restore()
+if command == "restore" { reportStatus("status_end"); log("INFO", "done", ["total": "0", "ok": "0", "failed": "\(failed)", "elapsed_ms": "\(Int(Date().timeIntervalSince(startTime) * 1000))"]); exit(failed == 0 ? 0 : 1) }
+if command == "sleep" {
+    let p = Process(); p.executableURL = URL(fileURLWithPath: "/usr/bin/pmset"); p.arguments = ["displaysleepnow"]
+    do { try p.run(); p.waitUntilExit(); if p.terminationStatus != 0 { failed += 1 } } catch { log("ERROR", "pmset_failed", ["error": "\(error)"]); failed += 1 }
+    Thread.sleep(forTimeInterval: 3)
+    let c = Process(); c.executableURL = URL(fileURLWithPath: "/usr/bin/caffeinate"); c.arguments = ["-u", "-t", "2"]
+    do { try c.run(); c.waitUntilExit(); if c.terminationStatus != 0 { failed += 1 } } catch { log("ERROR", "caffeinate_failed", ["error": "\(error)"]); failed += 1 }
+} else {
+    let before = records()
+    var targets = before.filter { CGDisplayIsBuiltin($0.id) == 0 }
+    if let serial = displaySerial {
+        guard let match = targets.first(where: { $0.serial == serial }) else { log("ERROR", "display_not_found", ["serial": "\(serial)"]); exit(2) }
+        targets = [match]
+    }
+    if command == "reconnect" { targets.sort { !$0.main && $1.main } }
+    var ok = 0
+    for old in targets {
+        guard let d = current(old.serial) else { log("ERROR", "display_missing", ["serial": "\(old.serial)"]); failed += 1; continue }
+        if command == "reconnect" {
+            guard appendState(d.id) else { failed += 1; continue }
+            let previousSignal = signal(SIGINT, SIG_IGN)
+            let (off, offMS) = configure { CGSConfigureDisplayEnabled($0, d.id, false) }
+            log(off == .success ? "INFO" : "ERROR", "disable", ["serial": "\(d.serial)", "id": "\(d.id)", "cgerror": cError(off), "elapsed_ms": "\(Int(offMS))"])
+            if off == .success {
+                Thread.sleep(forTimeInterval: 2)
+                let (on, onMS) = configure { CGSConfigureDisplayEnabled($0, d.id, true) }
+                log(on == .success ? "INFO" : "ERROR", "enable", ["serial": "\(d.serial)", "id": "\(d.id)", "cgerror": cError(on), "elapsed_ms": "\(Int(onMS))"])
+                if on == .success {
+                    let deadline = Date().addingTimeInterval(10)
+                    while Date() < deadline && CGDisplayIsActive(d.id) == 0 { Thread.sleep(forTimeInterval: 0.25) }
+                    if CGDisplayIsActive(d.id) != 0 { removeState(d.id); ok += 1 } else { log("ERROR", "activation_timeout", ["id": "\(d.id)"]); failed += 1 }
+                } else { failed += 1 }
+            } else { removeState(d.id); failed += 1 }
+            signal(SIGINT, previousSignal)
+            Thread.sleep(forTimeInterval: 1)
+        } else {
+            guard let original = d.mode else { log("WARNING", "mode_skip", ["serial": "\(d.serial)", "reason": "no_current_mode"]); continue }
+            let options = [kCGDisplayShowDuplicateLowResolutionModes: true] as CFDictionary
+            let modes = (CGDisplayCopyAllDisplayModes(d.id, options) as? [CGDisplayMode]) ?? []
+            let usable = modes.filter { $0.isUsableForDesktopGUI() }
+            let alt = usable.first { $0.pixelWidth == original.pixelWidth && $0.pixelHeight == original.pixelHeight && $0.refreshRate == original.refreshRate && $0.width != original.width } ?? usable.first { $0.refreshRate == original.refreshRate && $0.ioDisplayModeID != original.ioDisplayModeID }
+            guard let alternate = alt else { log("WARNING", "mode_skip", ["serial": "\(d.serial)", "reason": "no_alternate_mode"]); continue }
+            let (set, ms) = configure { CGConfigureDisplayWithDisplayMode($0, d.id, alternate, nil) }
+            log(set == .success ? "INFO" : "ERROR", "mode_alternate", ["serial": "\(d.serial)", "cgerror": cError(set), "elapsed_ms": "\(Int(ms))", "mode_id": "\(alternate.ioDisplayModeID)"])
+            if set == .success { Thread.sleep(forTimeInterval: 2); let (back, backMS) = configure { CGConfigureDisplayWithDisplayMode($0, d.id, original, nil) }; log(back == .success ? "INFO" : "ERROR", "mode_restore", ["serial": "\(d.serial)", "cgerror": cError(back), "elapsed_ms": "\(Int(backMS))"]); if back == .success { ok += 1 } else { failed += 1 } } else { failed += 1 }
+        }
+    }
+    failed += reconcile(before)
+    reportStatus("status_end")
+    log("INFO", "done", ["total": "\(targets.count)", "ok": "\(ok)", "failed": "\(failed)", "elapsed_ms": "\(Int(Date().timeIntervalSince(startTime) * 1000))"])
+    exit(failed == 0 ? 0 : 1)
+}
+reportStatus("status_end")
+log("INFO", "done", ["total": "0", "ok": "0", "failed": "\(failed)", "elapsed_ms": "\(Int(Date().timeIntervalSince(startTime) * 1000))"])
+exit(failed == 0 ? 0 : 1)
