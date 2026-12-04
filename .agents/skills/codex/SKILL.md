@@ -75,3 +75,4 @@ runner は prompt、CWD、sandbox、scope、model、effort を親の入力から
 - Codex には commit・push、外部送信、本番操作、破壊的操作、権限昇格を許可しません。
 - runner の完了前に review や受入へ進みません。親が起動前後の `git status`、対象 diff、変更ファイル、確認結果を照合し、Codex の変更申告と実差分の食い違いは原因を確認します。
 - FAIL 時は親が実差分と review/test 結果から原因を特定し、影響する job だけを同じ thread の継続または新しい job として渡し直します。
+- Codex が `CONSULT` で差し戻したら、親は根拠を実コードと照合して方針を決め、同じ thread の継続で次の指示を渡します。ユーザーの判断が要る論点はユーザーへ確認してから渡します。差し戻しを受けられるよう、実装 job では初回から未作成の `SESSION_FILE` を渡します。
