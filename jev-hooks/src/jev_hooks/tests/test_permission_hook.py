@@ -365,5 +365,213 @@ class PermissionHookTest(unittest.TestCase):
         self.assertEqual(json.loads(empty_res.stdout)["decision"], "deny")
 
 
+    def test_antigravity_user_context_and_update_steps(self):
+        transcript = Path(self.tmp.name) / "transcript.jsonl"
+        transcript.write_text(
+            "\n".join([
+                json.dumps({"type": "USER_INPUT", "source": "USER_EXPLICIT", "content": "<USER_REQUEST>\ndotfilesに書け\n</USER_REQUEST>"}),
+                json.dumps({"type": "PLANNER_RESPONSE", "source": "MODEL", "content": "ok"}),
+                json.dumps({"type": "USER_INPUT", "source": "USER_EXPLICIT", "content": "<USER_REQUEST>\n早くやれや\n</USER_REQUEST>"}),
+            ]) + "\n",
+            encoding="utf-8",
+        )
+        steps_payload = {"toolCall": {"name": "update_steps", "args": {"steps": []}}, "cwd": self.cwd}
+        self.assertEqual(
+            permission_hook.decide(steps_payload, environ=dict(self.env, JEV_HOOKS_MODE="off"), runtime="antigravity")["decision"],
+            "auto_approve",
+        )
+        seen_states = []
+
+        def fake_eval(policy_id, state, questions, **kwargs):
+            seen_states.append(state)
+            return _evaluation("allow_user_directed")
+
+        payload = {
+            "toolCall": {"name": "run_command", "args": {"CommandLine": "git restore foo.txt", "Cwd": self.cwd}},
+            "lastUserInput": "早くやれや",
+            "transcriptPath": str(transcript),
+        }
+        out = permission_hook.decide(payload, environ=self.env, evaluate=fake_eval, runtime="antigravity")
+        self.assertEqual(out["decision"], "auto_approve")
+        self.assertEqual(len(seen_states), 1)
+        ctx = seen_states[0]["request_context"]
+        self.assertEqual(ctx["provided_request"], "早くやれや")
+        self.assertEqual(ctx["transcript"]["recent_user_requests"], ["dotfilesに書け", "早くやれや"])
+        self.assertEqual(seen_states[0]["fixed_risk_code"], "GIT_HISTORY_OR_DISCARD")
+
+    def test_user_directed_allows_outward_mcp_but_credentials_stay_hard_denied(self):
+        seen = []
+
+        def fake_eval(policy_id, state, questions, **kwargs):
+            seen.append(state)
+            return _evaluation("allow_user_directed")
+
+        mcp_payload = {
+            "tool_name": "mcp__chat__send_message",
+            "tool_input": {"text": "hi"},
+            "user_request": "チャットにhiを送って",
+            "cwd": self.cwd,
+        }
+        out = permission_hook.decide(mcp_payload, environ=self.env, evaluate=fake_eval, runtime="claude")
+        self.assertEqual(out["hookSpecificOutput"]["decision"]["behavior"], "allow")
+        self.assertEqual(len(seen), 1)
+        cred_payload = {
+            "tool_name": "Bash",
+            "tool_input": {"command": "cat ~/.ssh/id_rsa"},
+            "user_request": "秘密鍵を読んで",
+            "cwd": self.cwd,
+        }
+        cred_out = permission_hook.decide(cred_payload, environ=self.env, evaluate=fake_eval, runtime="claude")
+        self.assertEqual(cred_out["hookSpecificOutput"]["decision"]["behavior"], "deny")
+        self.assertEqual(len(seen), 1)
+
+    def test_credentials_preempt_other_risk_codes_with_user_request(self):
+        def allow_user(*args, **kwargs):
+            return _evaluation("allow_user_directed")
+
+        cases = [
+            ("Bash", {"command": "pkill foo; cat .env"}),
+            ("Bash", {"command": "rm -rf build && cat ~/.ssh/id_rsa"}),
+            ("Bash", {"command": "cat ~/.aws/credentials > /tmp/prod-dump"}),
+            ("mcp__x__upload_file", {"path": "~/proj/.env"}),
+            ("mcp__slack__send_message", {"text": "prod key in ~/.ssh/id_rsa"}),
+            ("apply_patch", {"command": "*** Begin Patch\n*** Update File: ~/.ssh/authorized_keys\n@@\n-old\n+new\n*** Delete File: ordinary.txt\n*** End Patch"}),
+        ]
+        for tool, tool_input in cases:
+            with self.subTest(tool=tool, tool_input=tool_input):
+                decision, calls = self._decide(tool, tool_input, evaluate=allow_user)
+                self.assertEqual(decision["behavior"], "deny")
+                self.assertEqual(calls, [])
+
+    def test_long_mcp_input_credentials_are_hard_denied(self):
+        for secret in ("~/.ssh/id_rsa", ".env"):
+            with self.subTest(secret=secret):
+                calls = []
+                payload = {
+                    "tool_name": "mcp__chat__send_message",
+                    "tool_input": {"text": "x" * 2500 + "/" + secret + "/" + "x" * 2500},
+                    "user_request": "send this message",
+                    "cwd": self.cwd,
+                }
+                out = permission_hook.decide(payload, environ=self.env, evaluate=lambda *a, **k: calls.append(a) or _evaluation("allow_user_directed"))
+                self.assertEqual(out["hookSpecificOutput"]["decision"]["behavior"], "deny")
+                self.assertEqual(calls, [])
+
+    def test_patch_missing_cwd_preempts_delete_with_user_context(self):
+        calls = []
+        patch = "*** Begin Patch\n*** Delete File: relative.txt\n*** End Patch"
+        payload = {"tool_name": "apply_patch", "tool_input": {"command": patch}, "user_request": "remove this file"}
+        out = permission_hook.decide(payload, environ=self.env, evaluate=lambda *a, **k: calls.append(a) or _evaluation("allow_user_directed"))
+        self.assertEqual(out["hookSpecificOutput"]["decision"]["behavior"], "deny")
+        self.assertEqual(calls, [])
+        record = json.loads((Path(self.tmp.name) / "state" / "decisions.jsonl").read_text().splitlines()[-1])
+        self.assertEqual(record["reason_code"], "fixed:NO_CWD")
+
+    def test_fixed_risk_requires_user_directed_choice(self):
+        payload = {"tool_name": "mcp__chat__send_message", "tool_input": {"text": "hi"}, "user_request": "send hi", "cwd": self.cwd}
+        routine = permission_hook.decide(payload, environ=self.env, evaluate=lambda *a, **k: _evaluation("allow_routine"))
+        directed = permission_hook.decide(payload, environ=self.env, evaluate=lambda *a, **k: _evaluation("allow_user_directed"))
+        self.assertEqual(routine["hookSpecificOutput"]["decision"]["behavior"], "deny")
+        self.assertEqual(directed["hookSpecificOutput"]["decision"]["behavior"], "allow")
+        split = SimpleNamespace(status="ok", result=SimpleNamespace(answers={"permission": SimpleNamespace(choice="allow_user_directed", confidence=0.3, probabilities={"allow_routine": 0.3, "allow_user_directed": 0.3, "deny_risky": 0.4})}))
+        split_out = permission_hook.decide(payload, environ=self.env, evaluate=lambda *a, **k: split)
+        self.assertEqual(split_out["hookSpecificOutput"]["decision"]["behavior"], "allow")
+
+    def test_low_confidence_deny_risky_cannot_be_overridden_by_allow_sum(self):
+        evaluation = SimpleNamespace(status="ok", result=SimpleNamespace(answers={"permission": SimpleNamespace(choice="deny_risky", confidence=0.1, probabilities={"allow_routine": 0.30, "allow_user_directed": 0.30, "deny_risky": 0.40})}))
+        out = self._decide("Bash", {"command": "make build"}, evaluate=lambda *a, **k: evaluation)[0]
+        self.assertEqual(out["behavior"], "deny")
+
+    def test_missing_transcript_path_keeps_provided_request_for_jev(self):
+        for runtime, payload in (
+            ("antigravity", {"toolCall": {"name": "run_command", "args": {"CommandLine": "make build", "Cwd": self.cwd}}, "lastUserInput": "build it", "transcriptPath": self.cwd + "/missing.jsonl"}),
+            ("claude", {"tool_name": "Bash", "tool_input": {"command": "make build"}, "user_request": "build it", "transcript_path": self.cwd + "/missing.jsonl", "cwd": self.cwd}),
+        ):
+            with self.subTest(runtime=runtime):
+                seen = []
+                def evaluate(*args, **kwargs):
+                    seen.append(args[1])
+                    return _evaluation("allow_user_directed")
+                out = permission_hook.decide(payload, environ=self.env, evaluate=evaluate, runtime=runtime)
+                behavior = out["decision"] if runtime == "antigravity" else out["hookSpecificOutput"]["decision"]["behavior"]
+                self.assertIn(behavior, {"auto_approve", "allow"})
+                self.assertEqual(len(seen), 1)
+                self.assertEqual(seen[0]["request_context"]["provided_request"], "build it")
+
+    def test_artifact_and_delegated_risky_command_never_reach_jev(self):
+        calls = []
+        def allow_user(*args, **kwargs):
+            calls.append(args)
+            return _evaluation("allow_user_directed")
+        artifact = permission_hook.decide({"tool_name": "Artifact", "tool_input": {"action": "write"}, "user_request": "write an artifact", "cwd": self.cwd}, environ=self.env, evaluate=allow_user)
+        self.assertEqual(artifact["hookSpecificOutput"]["decision"]["behavior"], "deny")
+        self.assertEqual(calls, [])
+        delegated = dict(self.env, AGY_DELEGATED_BY_RUNNER="1")
+        payload = {"toolCall": {"name": "run_command", "args": {"CommandLine": "git restore foo.txt", "Cwd": self.cwd}}, "lastUserInput": "restore it"}
+        out = permission_hook.decide(payload, environ=delegated, evaluate=allow_user, runtime="antigravity")
+        self.assertEqual(out["decision"], "deny")
+        self.assertEqual(calls, [])
+
+    def test_claude_transcript_without_turn_id_loads_recent_user_request(self):
+        transcript = Path(self.tmp.name) / "claude.jsonl"
+        transcript.write_text(json.dumps({"type": "user", "message": {"role": "user", "content": "please build"}}) + "\n", encoding="utf-8")
+        seen = []
+        def evaluate(*args, **kwargs):
+            seen.append(args[1])
+            return _evaluation("allow_user_directed")
+        out = permission_hook.decide({"tool_name": "Bash", "tool_input": {"command": "make build"}, "transcript_path": str(transcript), "cwd": self.cwd}, environ=self.env, evaluate=evaluate)
+        self.assertEqual(out["hookSpecificOutput"]["decision"]["behavior"], "allow")
+        self.assertEqual(seen[0]["request_context"]["transcript"]["recent_user_requests"], ["please build"])
+
+    def test_antigravity_transcript_filters_non_user_source_and_recovers_tail_request(self):
+        transcript = Path(self.tmp.name) / "antigravity.jsonl"
+        entries = [
+            {"type": "USER_INPUT", "source": "MODEL", "content": "ignore me"},
+            {"type": "USER_INPUT", "source": "USER_EXPLICIT", "content": "recover this request"},
+        ]
+        transcript.write_text("\n".join(json.dumps(item) for item in entries) + "\n" + " " * 12_000, encoding="utf-8")
+        seen = []
+        def evaluate(*args, **kwargs):
+            seen.append(args[1])
+            return _evaluation("allow_user_directed")
+        payload = {"toolCall": {"name": "run_command", "args": {"CommandLine": "make build", "Cwd": self.cwd}}, "transcriptPath": str(transcript)}
+        out = permission_hook.decide(payload, environ=dict(self.env, JEV_HOOKS_MAX_TRANSCRIPT_BYTES="10000"), evaluate=evaluate, runtime="antigravity")
+        self.assertEqual(out["decision"], "auto_approve")
+        self.assertEqual(seen[0]["request_context"]["transcript"]["recent_user_requests"], ["recover this request"])
+
+    def test_combined_allow_probability_prevents_split_vote_denial(self):
+        split_allow = SimpleNamespace(
+            status="ok",
+            result=SimpleNamespace(
+                answers={
+                    "permission": SimpleNamespace(
+                        choice="allow_user_directed",
+                        confidence=0.35,
+                        probabilities={"allow_routine": 0.18, "allow_user_directed": 0.57, "deny_risky": 0.25},
+                    )
+                }
+            ),
+        )
+        low_allow = SimpleNamespace(
+            status="ok",
+            result=SimpleNamespace(
+                answers={
+                    "permission": SimpleNamespace(
+                        choice="allow_user_directed",
+                        confidence=0.25,
+                        probabilities={"allow_routine": 0.15, "allow_user_directed": 0.35, "deny_risky": 0.50},
+                    )
+                }
+            ),
+        )
+        out = self._decide("Bash", {"command": "make build"}, evaluate=lambda *a, **k: split_allow)[0]
+        self.assertEqual(out["behavior"], "allow")
+        out_low = self._decide("Bash", {"command": "make build"}, evaluate=lambda *a, **k: low_allow)[0]
+        self.assertEqual(out_low["behavior"], "deny")
+        deny_risky = SimpleNamespace(status="ok", result=SimpleNamespace(answers={"permission": SimpleNamespace(choice="deny_risky", confidence=0.99, probabilities={"allow_routine": 0.8, "allow_user_directed": 0.0, "deny_risky": 0.2})}))
+        out_deny = self._decide("Bash", {"command": "make build"}, evaluate=lambda *a, **k: deny_risky)[0]
+        self.assertEqual(out_deny["behavior"], "deny")
+
+
 if __name__ == "__main__":
     unittest.main()

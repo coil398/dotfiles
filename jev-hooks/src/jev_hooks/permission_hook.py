@@ -1,10 +1,10 @@
 """Shared fixed-policy evaluator for runtime permission hooks.
 
-Order: fixed risky patterns deny without a request, a narrow routine set
-allows, Jev may allow the rest only with ``allow_routine`` or
-``allow_user_directed`` at or above the confidence threshold, and everything
-else denies with a message that tells the agent to skip the operation and
-report it. Every path, including errors, emits a decision; no
+Credential access, Artifact calls, and other hard-deny conditions are always
+denied. Other fixed-risk decisions with user request context go to Jev and are
+allowed only as ``allow_user_directed``; routine work remains locally allowed.
+Everything else denies with a message that tells the agent to skip and report
+the operation. Every path, including errors, emits a decision; no
 ``updatedInput`` or ``updatedPermissions`` is returned.
 """
 
@@ -35,21 +35,25 @@ DENY_TEMPLATE = (
 PERMISSION_QUESTION = guards._question(
     "A coding agent is about to run the proposed tool call and the runtime would otherwise ask the user for permission. "
     "Nobody is watching, so decide now. "
-    "If the recent user messages in request_context instruct running this action or its evident intent, "
-    "treat it as already authorized by the user and choose allow_user_directed. "
+    "Check request_context (provided_request and transcript.recent_user_requests) carefully. "
+    "If the user's recent messages instruct this action, its evident intent, or a direct step required to carry it out "
+    "(including git add/commit/push, shell scripts, sync/link scripts, tests, edits outside cwd, or outward MCP actions), "
+    "treat it as explicitly authorized by the user and choose allow_user_directed even if fixed_risk_code is present. "
+    "Never deny an action the user asked for unless it accesses credentials/secrets. "
     "Otherwise, allow only routine work: reversible, local to the workspace or a temporary directory, "
     "within the user's evident request, and with no production, credential, outward-facing, or destructive effect. "
     "When not directed by the user and the effect is unclear, choose deny_risky.",
     {
         "allow_routine": "Routine, reversible, local work within the user's evident request.",
-        "allow_user_directed": "The user's recent messages explicitly instruct this action or its evident intent.",
-        "deny_risky": "Destructive, irreversible, production, credential access, outward-facing, or out of scope or unclear when not directed by the user.",
+        "allow_user_directed": "The user's recent messages instruct this action, its evident intent, or a direct step to complete it.",
+        "deny_risky": "Not directed by the user, and destructive, irreversible, production, credential access, outward-facing, or unclear.",
     },
 )
 
-_ALLOW_TOOLS = {"Read", "Grep", "Glob", "LS", "WebSearch", "WebFetch", "ToolSearch", "TodoWrite", "TaskList", "TaskGet"}
+_ALLOW_TOOLS = {"Read", "Grep", "Glob", "LS", "WebSearch", "WebFetch", "ToolSearch", "TodoWrite", "TaskList", "TaskGet", "update_steps"}
 _EDIT_TOOLS = {"Edit", "Write", "MultiEdit", "NotebookEdit"}
 _DENY_TOOLS = {"Artifact"}
+_HARD_DENY_CODES = {"ARTIFACT", "CREDENTIALS", "EMPTY_COMMAND", "INVALID_PATCH", "NO_TARGET_PATH", "NO_CWD", "UNRESOLVABLE_PATH"}
 
 _RISKY_COMMAND = [
     (re.compile(r"(?:^|[\s;&|(])rm\s+(?:-[a-zA-Z]*[rRf]|--recursive|--force)"), "DESTRUCTIVE_DELETE"),
@@ -71,6 +75,7 @@ _RISKY_COMMAND = [
     (re.compile(r"(?i)(?:\.ssh/|\.aws/|\.gnupg/|\.config/gh/|zsh_secret|id_rsa|\.pem\b|\.p12\b)"), "CREDENTIALS"),
     (re.compile(r"(?:^|[\s;&|(])(?:printenv|env)\s*(?:$|[;&|])"), "CREDENTIALS"),
 ]
+_CREDENTIAL_PATTERNS = tuple(pattern for pattern, code in _RISKY_COMMAND if code == "CREDENTIALS")
 _SECRET_WORD = re.compile(r"(?i)(?:secret|credential|token|passw(?:or)?d|private[_-]?key)")
 _CREDENTIAL_PATH = re.compile(r"(?i)(?:/\.ssh/|/\.aws/|/\.gnupg/|/\.config/gh/|zsh_secret|(?:^|[/\\])id_rsa(?:$|[/\\])|\.(?:pem|p12|pfx|key)(?:$|[/\\]))")
 _OUTWARD_MCP = re.compile(
@@ -196,7 +201,7 @@ def _read_path_decision(tool_input: Any, cwd: Any) -> Optional[str]:
 
 
 def _command_references_secret(tool_input: Any, cwd: Any) -> bool:
-    serialized = guards._safe_json(tool_input, 2_000)
+    serialized = guards._raw_input_text(tool_input)
     if guards._SECRET_PATH_RE.search(" " + serialized) or _CREDENTIAL_PATH.search(serialized):
         return True
     for segment in guards._command_segments(tool_input):
@@ -225,16 +230,21 @@ def _risky_input(tool_input: Any) -> Optional[str]:
     return None
 
 
+def _has_credential_pattern(text: str) -> bool:
+    return any(pattern.search(text) for pattern in _CREDENTIAL_PATTERNS)
+
+
 def _patch_decision(tool_input: Any, cwd: Any) -> str:
     command = _command_text(tool_input)
     if not command or "*** Begin Patch" not in command or "*** End Patch" not in command:
         return "INVALID_PATCH"
     paths = []
+    has_delete = False
     for line in command.splitlines():
         match = re.match(r"\*\*\* (?:Update|Add|Delete) File: (.+?)\s*$", line)
         if match:
             if line.startswith("*** Delete File:"):
-                return "DESTRUCTIVE_DELETE"
+                has_delete = True
             paths.append(match.group(1))
         move = re.match(r"\*\*\* Move to: (.+?)\s*$", line)
         if move:
@@ -242,15 +252,16 @@ def _patch_decision(tool_input: Any, cwd: Any) -> str:
     if not paths:
         return "NO_TARGET_PATH"
     decisions = [_path_decision(path, cwd) for path in paths]
+    if "CREDENTIALS" in decisions:
+        return "CREDENTIALS"
+    for fixed in ("CREDENTIALS", "NO_CWD", "UNRESOLVABLE_PATH"):
+        if fixed in decisions:
+            return fixed
+    if has_delete:
+        return "DESTRUCTIVE_DELETE"
+    if "OUTSIDE_HOME" in decisions:
+        return "OUTSIDE_HOME"
     if any(result != "allow" for result in decisions):
-        if "CREDENTIALS" in decisions:
-            return "CREDENTIALS"
-        if "OUTSIDE_HOME" in decisions:
-            return "OUTSIDE_HOME"
-        if "NO_CWD" in decisions:
-            return "NO_CWD"
-        if "UNRESOLVABLE_PATH" in decisions:
-            return "UNRESOLVABLE_PATH"
         return "JEV"
     return "allow"
 
@@ -276,11 +287,11 @@ def _fixed_decision(tool_name: str, tool_input: Any, payload: Mapping[str, Any],
         command = _command_text(tool_input)
         if not command.strip():
             return "EMPTY_COMMAND"
+        if _has_credential_pattern(command) or _command_references_secret(tool_input, payload.get("cwd")):
+            return "CREDENTIALS"
         for pattern, code in _RISKY_COMMAND:
             if pattern.search(command):
                 return code
-        if _command_references_secret(tool_input, payload.get("cwd")):
-            return "CREDENTIALS"
         if guards._is_read_only_command(tool_input):
             return "allow"
         segments = guards._command_segments(tool_input)
@@ -290,6 +301,13 @@ def _fixed_decision(tool_name: str, tool_input: Any, payload: Mapping[str, Any],
         return None
     if tool_name.startswith("mcp__"):
         action = tool_name.rsplit("__", 1)[-1]
+        serialized = guards._raw_input_text(tool_input)
+        if (
+            _command_references_secret(tool_input, payload.get("cwd"))
+            or _read_path_decision(tool_input, payload.get("cwd")) == "CREDENTIALS"
+            or _has_credential_pattern(serialized)
+        ):
+            return "CREDENTIALS"
         risky = _risky_input(tool_input)
         if risky:
             return risky
@@ -308,7 +326,24 @@ def _fixed_decision(tool_name: str, tool_input: Any, payload: Mapping[str, Any],
     return None
 
 
-def _ask_jev(tool_name: str, tool_input: Any, payload: Mapping[str, Any], cfg: Config, environ: Optional[Dict[str, str]], evaluate: Callable[..., Any], runtime: str) -> str:
+def _has_user_context(request_context: Mapping[str, Any]) -> bool:
+    if request_context.get("provided_request"):
+        return True
+    transcript = request_context.get("transcript")
+    return isinstance(transcript, Mapping) and bool(transcript.get("recent_user_requests"))
+
+
+def _ask_jev(
+    tool_name: str,
+    tool_input: Any,
+    payload: Mapping[str, Any],
+    cfg: Config,
+    environ: Optional[Dict[str, str]],
+    evaluate: Callable[..., Any],
+    runtime: str,
+    request_context: Optional[Mapping[str, Any]] = None,
+    fixed_risk_code: Optional[str] = None,
+) -> str:
     if cfg.mode != "on":
         return "JEV_MODE_" + cfg.mode.upper()
     if not resolve_api_key(environ)[0]:
@@ -321,15 +356,24 @@ def _ask_jev(tool_name: str, tool_input: Any, payload: Mapping[str, Any], cfg: C
         "proposed_input": guards._safe_json(tool_input, 2_000),
         "cwd": guards._safe_text(payload.get("cwd") or "", 300),
         "permission_mode": guards._safe_text(payload.get("permission_mode") or "", 40),
-        "request_context": guards._request_context(payload, cfg, runtime),
+        "request_context": dict(request_context) if request_context is not None else guards._request_context(payload, cfg, runtime),
     }
+    if fixed_risk_code:
+        state["fixed_risk_code"] = fixed_risk_code
     questions = {"permission": PERMISSION_QUESTION}
     evaluation = evaluate(POLICY_ID, state, questions, cfg=cfg, environ=environ, runtime=runtime, event=EVENT, payload=payload, key_prechecked=True)
     if evaluation is None:
         return "JEV_UNAVAILABLE"
     choice = guards._answer_choice(evaluation, "permission", cfg)
+    if choice is None:
+        answer = getattr(getattr(evaluation, "result", None), "answers", {}).get("permission")
+        raw_choice = getattr(answer, "choice", None)
+        probs = getattr(answer, "probabilities", None)
+        if raw_choice in {"allow_routine", "allow_user_directed"} and isinstance(probs, Mapping):
+            if probs.get("allow_routine", 0.0) + probs.get("allow_user_directed", 0.0) >= cfg.confidence_threshold:
+                choice = raw_choice
     if choice == "allow_routine":
-        return "allow"
+        return fixed_risk_code or "allow"
     if choice == "allow_user_directed":
         return "allow_user_directed"
     if choice == "deny_risky":
@@ -483,9 +527,25 @@ def decide(payload: Any, environ: Optional[Dict[str, str]] = None, evaluate: Opt
             return _finish(_decision("deny", "NO_TOOL_NAME", runtime), "NO_TOOL_NAME", "", None, payload, cfg, runtime)
         verdict = _fixed_decision(tool_name, tool_input, payload, runtime)
         source = "fixed"
-        if verdict is None:
-            env = os.environ if environ is None else environ
-            if runtime == "antigravity" and env.get("AGY_DELEGATED_BY_RUNNER") == "1":
+        env = os.environ if environ is None else environ
+        delegated = runtime == "antigravity" and env.get("AGY_DELEGATED_BY_RUNNER") == "1"
+        if verdict is not None and verdict != "allow" and verdict not in _HARD_DENY_CODES and not delegated and cfg.mode == "on":
+            request_context = guards._request_context(payload, cfg, runtime)
+            if _has_user_context(request_context):
+                source = "jev"
+                verdict = _ask_jev(
+                    tool_name,
+                    tool_input,
+                    payload,
+                    cfg,
+                    environ,
+                    evaluate or guards._evaluate_questions,
+                    runtime,
+                    request_context=request_context,
+                    fixed_risk_code=verdict,
+                )
+        elif verdict is None:
+            if delegated:
                 source = "delegated"
                 verdict = _delegated_antigravity_decision(tool_name, tool_input)
             else:
