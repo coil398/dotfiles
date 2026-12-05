@@ -88,11 +88,11 @@ else
   bad "permission-launcher.sh missing or not executable"
 fi
 
-# Jev permission hook はどの runtime にも登録しない。
-if jq -e '.["jev-permission-policy"] == null and .["auto-mode-gate"] == null' "$HOOKS" >/dev/null; then
-  ok "Jev permission policy is not registered"
+# Jev permission policy uses the shared permission launcher.
+if jq -e '.["jev-permission-policy"].enabled == true and .["jev-permission-policy"].PreToolUse[0].hooks[0].command == "bash ~/.gemini/config/scripts/permission-launcher.sh" and .["auto-mode-gate"] == null' "$HOOKS" >/dev/null; then
+  ok "shared permission policy replaces the runtime-specific gate"
 else
-  bad "Jev permission policy is not registered"
+  bad "shared permission policy replaces the runtime-specific gate"
 fi
 
 # --- E. skills symlink ---
