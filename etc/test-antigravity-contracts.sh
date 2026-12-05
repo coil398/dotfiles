@@ -218,5 +218,126 @@ fi
 sync_mcp_after="$(shasum "$sync_mcp_target" | awk '{print $1}')"
 [ "$sync_mcp_before" = "$sync_mcp_after" ] && ok "sync-antigravity leaves MCP symlink target unchanged" || bad "sync-antigravity leaves MCP symlink target unchanged"
 
+# --- G. Antigravity CLI settings merge ---
+unset ANTIGRAVITY_CLI_SETTINGS_FILE
+SETTINGS_SYNC="${SCRIPT_DIR}/sync-antigravity-settings.sh"
+PERMISSIONS="${DOT_DIR}/.gemini/antigravity-cli/permissions.json"
+SETTINGS_HOME="${WORK}/settings-home"
+SETTINGS="${SETTINGS_HOME}/.gemini/antigravity-cli/settings.json"
+mkdir -p "$SETTINGS_HOME"
+if [ -f "$PERMISSIONS" ] && jq -e '.allow | type == "array" and index("mcp(*)") != null' "$PERMISSIONS" >/dev/null; then
+  ok "permissions SSOT contains mcp(*)"
+else
+  bad "permissions SSOT contains mcp(*)"
+fi
+
+if HOME="$SETTINGS_HOME" bash "$SETTINGS_SYNC" >"${WORK}/settings-create.log" 2>&1; then
+  if [ -f "$SETTINGS" ] && jq -e '.permissions.allow == ["mcp(*)"]' "$SETTINGS" >/dev/null; then
+    ok "settings sync creates MCP allow rule"
+  else
+    bad "settings sync creates MCP allow rule"
+  fi
+  if [ "$(uname -s)" = Darwin ]; then
+    settings_mode="$(stat -f '%Lp' "$SETTINGS")"
+  else
+    settings_mode="$(stat -c '%a' "$SETTINGS")"
+  fi
+  [ "$settings_mode" = 600 ] && ok "settings file mode is 600" || bad "settings file mode is 600"
+else
+  bad "settings sync creates new settings file"
+fi
+if HOME="$SETTINGS_HOME" bash "$SETTINGS_SYNC" >"${WORK}/settings-create-rerun.log" 2>&1 \
+  && grep -q 'unchanged' "${WORK}/settings-create-rerun.log" \
+  && HOME="$SETTINGS_HOME" bash "$SETTINGS_SYNC" --check >/dev/null 2>&1; then
+  ok "new settings rerun unchanged and check passes"
+else
+  bad "new settings rerun unchanged and check passes"
+fi
+
+printf '%s\n' '{"model":"gemini-4-neon-high"}' >"$SETTINGS"
+if HOME="$SETTINGS_HOME" bash "$SETTINGS_SYNC" --check >/dev/null 2>&1; then
+  bad "settings check rejects missing MCP allow rule"
+else
+  ok "settings check rejects missing MCP allow rule"
+fi
+
+cat >"$SETTINGS" <<'JSON'
+{"model":"gemini-4-neon-high","trustedWorkspaces":["/tmp/p"],"permissions":{"allow":["command(git)"],"deny":["command(rm -rf)"]}}
+JSON
+if HOME="$SETTINGS_HOME" bash "$SETTINGS_SYNC" >"${WORK}/settings-merge.log" 2>&1 \
+  && jq -e '.model == "gemini-4-neon-high" and .trustedWorkspaces == ["/tmp/p"] and .permissions.deny == ["command(rm -rf)"] and .permissions.allow == ["command(git)","mcp(*)"]' "$SETTINGS" >/dev/null; then
+  ok "existing settings and permission rules are preserved"
+else
+  bad "existing settings and permission rules are preserved"
+fi
+chmod 644 "$SETTINGS"
+if HOME="$SETTINGS_HOME" bash "$SETTINGS_SYNC" >/dev/null 2>&1; then
+  if [ "$(uname -s)" = Darwin ]; then
+    settings_mode="$(stat -f '%Lp' "$SETTINGS")"
+  else
+    settings_mode="$(stat -c '%a' "$SETTINGS")"
+  fi
+  if [ "$settings_mode" = 600 ] && ! compgen -G "${SETTINGS}.tmp.*" >/dev/null; then
+    ok "merged settings mode is 600 and temporary file is removed"
+  else
+    bad "merged settings mode is 600 and temporary file is removed"
+  fi
+else
+  bad "merged settings mode is 600 and temporary file is removed"
+fi
+settings_merged="$(jq -S . "$SETTINGS")"
+if HOME="$SETTINGS_HOME" bash "$SETTINGS_SYNC" >"${WORK}/settings-rerun.log" 2>&1 \
+  && grep -q 'unchanged' "${WORK}/settings-rerun.log" \
+  && [ "$(jq -S . "$SETTINGS")" = "$settings_merged" ] \
+  && HOME="$SETTINGS_HOME" bash "$SETTINGS_SYNC" --check >/dev/null 2>&1; then
+  ok "merged settings rerun is stable and check passes"
+else
+  bad "merged settings rerun is stable and check passes"
+fi
+
+settings_link_target="${WORK}/settings-link-target.json"
+printf '%s\n' '{"model":"preserve"}' >"$settings_link_target"
+rm -f "$SETTINGS"
+ln -s "$settings_link_target" "$SETTINGS"
+link_before="$(shasum "$settings_link_target" | awk '{print $1}')"
+if HOME="$SETTINGS_HOME" bash "$SETTINGS_SYNC" >/dev/null 2>&1; then
+  bad "settings sync rejects symlink target"
+else
+  ok "settings sync rejects symlink target"
+fi
+link_after="$(shasum "$settings_link_target" | awk '{print $1}')"
+[ -L "$SETTINGS" ] && [ "$link_before" = "$link_after" ] && ok "settings symlink and target are preserved" || bad "settings symlink and target are preserved"
+
+rm -f "$SETTINGS"
+printf '%s\n' '{broken json' >"$SETTINGS"
+broken_before="$(shasum "$SETTINGS" | awk '{print $1}')"
+if HOME="$SETTINGS_HOME" bash "$SETTINGS_SYNC" >/dev/null 2>&1; then
+  bad "settings sync rejects invalid JSON"
+else
+  ok "settings sync rejects invalid JSON"
+fi
+broken_after="$(shasum "$SETTINGS" | awk '{print $1}')"
+[ "$broken_before" = "$broken_after" ] && ok "invalid settings remain unchanged" || bad "invalid settings remain unchanged"
+
+rm -f "$SETTINGS"
+mkdir "$SETTINGS"
+if HOME="$SETTINGS_HOME" bash "$SETTINGS_SYNC" >/dev/null 2>&1; then
+  bad "settings sync rejects directory target"
+else
+  ok "settings sync rejects directory target"
+fi
+rmdir "$SETTINGS"
+
+for invalid_settings in '{"permissions":"invalid"}' '{"permissions":{"allow":"invalid"}}'; do
+  printf '%s\n' "$invalid_settings" >"$SETTINGS"
+  invalid_before="$(shasum "$SETTINGS" | awk '{print $1}')"
+  if HOME="$SETTINGS_HOME" bash "$SETTINGS_SYNC" >/dev/null 2>&1; then
+    bad "settings sync rejects invalid permissions shape"
+  else
+    invalid_after="$(shasum "$SETTINGS" | awk '{print $1}')"
+    [ "$invalid_before" = "$invalid_after" ] && ok "invalid permissions remain unchanged" || bad "invalid permissions remain unchanged"
+  fi
+done
+
 echo "Antigravity contracts: pass=${pass} fail=${fail}"
 [ "$fail" -eq 0 ]

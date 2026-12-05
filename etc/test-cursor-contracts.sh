@@ -635,7 +635,7 @@ mkdir -p "$runtime_sync_bin"
 printf '%s\n' \
   '#!/bin/sh' \
   'case "${1:-}" in' \
-  '  */sync-codex.sh|*/sync-cursor.sh|*/sync-antigravity.sh|*/sync-opencode.sh|*/sync-devin.sh)' \
+  '  */sync-codex.sh|*/sync-cursor.sh|*/sync-antigravity.sh|*/sync-antigravity-settings.sh|*/sync-opencode.sh|*/sync-devin.sh)' \
   '    exit 0' \
   '    ;;' \
   'esac' \
@@ -867,7 +867,7 @@ mkdir -p "$sync_failure_bin"
 printf '%s\n' \
   '#!/bin/sh' \
   'case "${1:-}" in' \
-  '  */sync-codex.sh|*/sync-cursor.sh|*/sync-antigravity.sh|*/sync-opencode.sh)' \
+  '  */sync-codex.sh|*/sync-cursor.sh|*/sync-antigravity.sh|*/sync-antigravity-settings.sh|*/sync-opencode.sh)' \
   '    if [ "$(basename "$1")" = "${SYNC_FAIL_NAME:-}" ]; then exit 23; fi' \
   '    exit 0' \
   '    ;;' \
@@ -875,7 +875,7 @@ printf '%s\n' \
   'exec "${REAL_BASH:?}" "$@"' >"$sync_failure_bin/bash"
 chmod +x "$sync_failure_bin/bash"
 
-for sync_failure_name in sync-codex.sh sync-cursor.sh sync-antigravity.sh; do
+for sync_failure_name in sync-codex.sh sync-cursor.sh sync-antigravity.sh sync-antigravity-settings.sh; do
   sync_failure_home="${WORK}/sync-failure-${sync_failure_name%.sh}-home"
   sync_failure_backup="${WORK}/sync-failure-${sync_failure_name%.sh}-backup"
   sync_failure_log="${WORK}/sync-failure-${sync_failure_name%.sh}.log"

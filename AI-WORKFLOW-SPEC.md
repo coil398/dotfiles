@@ -335,6 +335,7 @@ Claude native入口、submoduleのSkill、`.system`、インストール済み�
 | Codex・Cursorをまとめて | 上記 | `bash etc/link.sh --codex-cursor-only` |
 | OpenCode | `.agents/global-instructions.md`、`mcp-servers.json`、`.opencode/plugins/*`、`etc/sync-opencode.sh` | `bash etc/link.sh --global-instructions-only`または`bash etc/sync-opencode.sh`（起動中ならOpenCodeを再起動） |
 | Antigravity | `.agents/global-instructions.md`、`mcp-servers.json`、`etc/sync-antigravity.sh` | `bash etc/link.sh --global-instructions-only`または`bash etc/sync-antigravity.sh` |
+| Antigravity CLIの権限 | `.gemini/antigravity-cli/permissions.json`、`etc/sync-antigravity-settings.sh` | `bash etc/sync-antigravity-settings.sh`または`bash etc/link.sh --ai-runtimes-only` |
 | Devin | `.agents/global-instructions.md`、`.claude/settings.json`の権限・hook、`mcp-servers.json`、`etc/sync-devin.sh`、`etc/devin-deny-guard.py`（PreToolUse deny guard。sync-devin.shが`~/.config/devin/`へ配備して`hooks.PreToolUse`に登録。試験は`etc/test-devin-deny-guard.sh`） | `bash etc/link.sh --global-instructions-only`または`bash etc/sync-devin.sh` |
 | DeepSeek Harness | `.agents/global-instructions.md`と`$DSH_HOME`の有効値 | `bash etc/link.sh --global-instructions-only` |
 | ClaudeのMCP登録 | `mcp-servers.json` | `bash etc/sync-mcp.sh` |
@@ -425,6 +426,7 @@ Default `bash etc/sync-antigravity.sh` does:
 - Support `bash etc/sync-antigravity.sh --check` (no write; exit non-zero if generated outputs would change).
 
 `etc/link.sh` deploys `.gemini/GEMINI.md` to the always-on `~/.gemini/GEMINI.md`, Antigravity configuration to `~/.gemini/config/`, and links `~/.agents/skills` so shared skills are discovered. It also links `.gemini/config/plugins/`; the dotfiles plugin's `rules/AGENTS.md` supplies agy-specific instructions, and its skills are discovered without entering the shared skill tree.
+`etc/sync-antigravity-settings.sh` merges `.gemini/antigravity-cli/permissions.json` into `permissions.allow` in `~/.gemini/antigravity-cli/settings.json`, preserving existing settings and permission rules. `etc/link.sh` runs it from `deploy_gemini_runtime`.
 If Antigravity sync or any required link operation fails, `etc/link.sh` exits
 nonzero and does not report the deployment as complete.
 
