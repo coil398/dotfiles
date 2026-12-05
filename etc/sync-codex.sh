@@ -266,6 +266,7 @@ build_hooks_section_toml() {
   echo "[[hooks.PreToolUse.hooks]]"
   echo 'type = "command"'
   printf 'command = %s\n' "$stop_command"
+  echo 'timeout = 10'
 }
 
 # Return a stable absolute path for an existing file.  Cwd::abs_path is already

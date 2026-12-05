@@ -925,6 +925,81 @@ def parse_lines(lines: List[str], turn_id: str, max_user_messages: int = 4) -> T
 
 
 _CLAUDE_REQUEST_SCAN_MAX_LINES = 20_000
+_ANTIGRAVITY_USER_REQUEST_RE = re.compile(r"<USER_REQUEST>\s*(.*?)\s*</USER_REQUEST>", re.S)
+
+
+def _antigravity_user_text(obj: Dict[str, Any]) -> Optional[str]:
+    if obj.get("type") != "USER_INPUT":
+        return None
+    source = obj.get("source")
+    if source not in (None, "USER_EXPLICIT"):
+        return None
+    content = obj.get("content")
+    if not isinstance(content, str) or not content.strip():
+        return None
+    match = _ANTIGRAVITY_USER_REQUEST_RE.search(content)
+    if match:
+        cleaned = match.group(1).strip()
+        return cleaned or None
+    kind, cleaned = classify_user_text(content)
+    return cleaned if kind == "user" and cleaned else None
+
+
+def parse_antigravity_lines(lines: List[str], max_user_messages: int = 6) -> TurnContext:
+    """Antigravity transcript JSONL: ``{"type":"USER_INPUT","source":"USER_EXPLICIT","content":...}``."""
+    ctx = TurnContext(turn_id="", found_turn_start=False)
+    users: List[UserMessage] = []
+    parse_errors = 0
+    for line in lines:
+        try:
+            obj = json.loads(line)
+        except ValueError:
+            parse_errors += 1
+            continue
+        if not isinstance(obj, dict):
+            parse_errors += 1
+            continue
+        text = _antigravity_user_text(obj)
+        if text and (not users or users[-1].text != text):
+            users.append(UserMessage(text=text, in_current_turn=True))
+    ctx.user_messages = users[-max_user_messages:]
+    ctx.parse_errors = parse_errors
+    ctx.total_lines = len(lines)
+    return ctx
+
+
+def _antigravity_recent_user_lines(path: Path, max_user_messages: int) -> List[str]:
+    found: List[str] = []
+    for index, line in enumerate(_iter_lines_reverse(path, _RECOVERY_MAX_LINE_BYTES)):
+        if index >= _CLAUDE_REQUEST_SCAN_MAX_LINES or len(found) >= max_user_messages:
+            break
+        try:
+            obj = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(obj, dict) and _antigravity_user_text(obj):
+            found.append(line)
+    return list(reversed(found))
+
+
+def load_antigravity_context(path: Optional[str], max_bytes: int, max_user_messages: int = 6) -> TurnContext:
+    if not path:
+        raise TranscriptError("transcript_path missing")
+    p = Path(path)
+    try:
+        lines, truncated = read_tail_lines(p, max_bytes)
+    except OSError as exc:
+        raise TranscriptError(f"transcript unreadable: {exc.__class__.__name__}") from exc
+    ctx = parse_antigravity_lines(lines, max_user_messages)
+    if truncated and len(ctx.user_messages) < max_user_messages:
+        try:
+            requests = _antigravity_recent_user_lines(p, max_user_messages)
+        except OSError as exc:
+            raise TranscriptError(f"transcript unreadable: {exc.__class__.__name__}") from exc
+        if requests:
+            ctx = parse_antigravity_lines(requests, max_user_messages)
+    ctx.window_truncated = truncated
+    return ctx
 
 
 def _claude_recent_request_lines(path: Path, max_user_messages: int) -> List[str]:

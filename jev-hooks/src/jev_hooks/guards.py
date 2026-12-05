@@ -452,27 +452,34 @@ def _is_failure(event: str, payload: Mapping[str, Any]) -> bool:
 
 def _transcript_context(payload: Mapping[str, Any], cfg: Config, runtime: str) -> Dict[str, Any]:
     """Load only a bounded request/evidence summary for supported local transcript formats."""
-    if runtime not in {"codex", "cursor", "claude"}:
+    if runtime not in {"codex", "cursor", "claude", "antigravity"}:
         return {}
     transcript_path = _payload_value(payload, "transcript_path", "transcriptPath")
-    turn_id = _payload_value(payload, "turn_id", "turnId", "generation_id", "generationId", "prompt_id")
-    if not isinstance(transcript_path, str) or not transcript_path or not isinstance(turn_id, str) or not turn_id:
+    raw_turn_id = _payload_value(payload, "turn_id", "turnId", "generation_id", "generationId", "prompt_id")
+    turn_id = raw_turn_id if isinstance(raw_turn_id, str) else ""
+    if not isinstance(transcript_path, str) or not transcript_path:
         return {}
+    from .transcript import TranscriptError
+
     try:
-        if runtime == "cursor":
+        if runtime == "antigravity":
+            from .transcript import load_antigravity_context
+
+            ctx = load_antigravity_context(transcript_path, cfg.max_transcript_bytes, max_user_messages=6)
+        elif runtime == "cursor":
             from .transcript import parse_cursor_lines, read_tail_lines
 
             lines, truncated = read_tail_lines(Path(transcript_path), cfg.max_transcript_bytes)
-            ctx = parse_cursor_lines(lines, turn_id)
+            ctx = parse_cursor_lines(lines, turn_id, max_user_messages=6)
             ctx.window_truncated = truncated
         else:
             from .transcript import load_turn_context
 
-            ctx = load_turn_context(transcript_path, turn_id, cfg.max_transcript_bytes)
-    except (OSError, ValueError, TypeError):
+            ctx = load_turn_context(transcript_path, turn_id, cfg.max_transcript_bytes, max_user_messages=6)
+    except (TranscriptError, OSError, ValueError, TypeError):
         return {}
     result: Dict[str, Any] = {}
-    messages = [m.text for m in ctx.user_messages[-2:] if isinstance(m.text, str)]
+    messages = [m.text for m in ctx.user_messages[-6:] if isinstance(m.text, str)]
     if messages:
         result["recent_user_requests"] = [_safe_text(message, 350) for message in messages]
     failures = [record for record in ctx.tool_records[-8:] if record.ok is False]
@@ -488,7 +495,7 @@ def _transcript_context(payload: Mapping[str, Any], cfg: Config, runtime: str) -
 
 def _request_context(payload: Mapping[str, Any], cfg: Config, runtime: str) -> Dict[str, Any]:
     context: Dict[str, Any] = {}
-    request = _payload_value(payload, "user_request", "user_prompt", "request", "task", "prompt")
+    request = _payload_value(payload, "user_request", "user_prompt", "lastUserInput", "last_user_input", "request", "task", "prompt")
     if request:
         context["provided_request"] = _safe_text(request, 1_200)
     transcript = _transcript_context(payload, cfg, runtime)
