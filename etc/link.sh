@@ -1276,6 +1276,10 @@ deploy_gemini_runtime() {
             return 1
         fi
     fi
+    if ! bash "$DOT_DIRECTORY/etc/sync-antigravity-settings.sh"; then
+        echo "[link.sh] error: sync-antigravity-settings.sh failed; refusing to continue Gemini deployment" >&2
+        return 1
+    fi
     return 0
 }
 
