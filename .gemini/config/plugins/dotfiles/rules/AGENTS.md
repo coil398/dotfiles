@@ -4,6 +4,8 @@
 
 ユーザーが特定のモデルを明示した場合は、既定や枯渇順にかかわらず、ユーザーがその役割に指定したモデルを使います。以下、GoogleのClaude枠とClaude Code枠を合わせて「Claudeの両枠」と呼びます。
 
+委譲前の利用枠の確認には `python3 ~/.agents/skills/delegation/scripts/quota-status.py check` を使い、Google枠・Codex枠の残量とClaude Code枠のcooldown状態を確認します。Claude Code枠などで上限に達した場合は `python3 ~/.agents/skills/delegation/scripts/quota-status.py record-exhausted --provider <provider> --message "<上限メッセージ>"`（または `--resets-at`）でリセット時刻を記録し、それまではフォールバック先を選びます。
+
 - Fable: `deepthink` の熟考担当。`dotfiles:claude` の「熟考」
 - Astra: 幅広い設計相談・レビュー。`dotfiles:codex` の `architecture` / `review_wide`。Codex枠が尽きたらClaudeの両枠のどちらかが残っていればOpus、Claudeの両枠も尽きたらCarbon（`consult`）
 - Opus: 相談・反証・独立レビュー。`dotfiles:claude` の「一般相談・第二意見」「前提検証・反証」「独立レビュー」。Claudeの両枠が尽きたらCodex枠がある場合は相談・反証はSol（`dotfiles:codex` の `expert`、設計・広範囲ならAstra `architecture`）、独立レビューはSol（`review`、広範囲ならAstra `review_wide`）、Codex枠も尽きたらCarbon（`consult`）

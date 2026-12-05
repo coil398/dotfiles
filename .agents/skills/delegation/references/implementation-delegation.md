@@ -41,7 +41,7 @@ Antigravityでユーザーが特定の実装モデルを明示した場合は、
 
 引き継ぎは、runnerが `wait_status=completed` かつ `done.created=true` で終了し、`EXIT` とDONE markerの値が一致したjob（`EXIT=0`、またはturnが正常終了しなかったjob: Codexのturn failed、agyの `EXIT=3`）の後に、親が実差分とレビュー・テストから実装能力の不足と判断した場合に限る。新しいRUN_IDで先行diffと失敗内容を渡す。invocation error、`worker_start_failed`（EXIT=125・DONEなし）、timeout、supervisor異常終了、wait error、環境・CLI・認証・入力の失敗、およびagyの `permission_rejected` 警告（trusted workspaceでない等の環境要因）では引き継がない。
 
-CodexやClaude Codeの使用量枯渇による切り替えは能力不足の引き継ぎとは別に扱う。Codex runnerまたはClaude Code ACP providerのjobが失敗し、runner要約の `run.failure`・`final_response.body`・`STDERR_FILE` などの実出力から使用量上限への到達を確認したとき（固定のエラー文字列には依存しない）、または各CLIの使用量確認で上限到達を確認したときに切り替える。
+CodexやClaude Codeの使用量枯渇による切り替えは能力不足の引き継ぎとは別に扱う。Codex runnerまたはClaude Code ACP providerのjobが失敗し、runner要約の `run.failure`・`final_response.body`・`STDERR_FILE` などの実出力から使用量上限への到達を確認したとき（固定のエラー文字列には依存しない）、または各CLIの使用量確認で上限到達を確認したときに切り替える。事前の利用枠確認とClaude Codeなどの上限リセット時刻の記録には `~/.agents/skills/delegation/scripts/quota-status.py` の `check` と `record-exhausted` を使う。
 
 ## 経路の選択
 

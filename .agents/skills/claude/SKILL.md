@@ -20,6 +20,8 @@ Google枠にない `fable` と `haiku` は常に `--provider claude` で起動�
 - Google枠のjobが使用量の枯渇で終了した場合は、同じPROMPT、新しい `RUN_ID`、新しい `SESSION_FILE`（または指定なし）で `--provider claude` を起動します。枯渇判定に固定のエラー文字列を使いません。runnerはproviderを自動で切り替えません。
 - Google枠の実装（`--provider agy --mode auto`）では対象 `CWD` がagyのtrusted workspaceであることを確認します。`permission_rejected` が出た場合はtrusted workspaceへの追加を利用者に確認します。
 
+GoogleのClaude枠とClaude Code枠をまとめて事前確認する場合は `~/.agents/skills/delegation/scripts/quota-status.py check --providers google_claude,claude_code` を使います。Claude Code枠で上限に達した場合は同スクリプトの `record-exhausted --provider claude_code --message "<上限メッセージ>"`（または `--resets-at`）で記録し、リセット時刻まで再試行を見送ります。
+
 入力・成果物・終了契約は[agy runner reference](../agy/references/runner.md)を正本として参照します。起動と待機の方法は各runtimeの入口が定めます。受入時はGoogle枠で `OBSERVED_MODEL` / `OBSERVED_THOUGHT_LEVEL` / `OBSERVED_MODE`、Claude Codeで `OBSERVED_MODEL` / `OBSERVED_EFFORT` / `OBSERVED_MODE` を要求値と照合します。background完了通知が利用できる場合は、通知を受け取る実行方法で起動し、待たずに別作業へ進みます。
 
 ## model と effort

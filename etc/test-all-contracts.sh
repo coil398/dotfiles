@@ -30,6 +30,7 @@
 #   - .agents/skills/ai-ltm/tests/test_session_recall.py           : shared LTM session recall の隔離 fixture
 #   - .agents/skills/ai-ltm/tests/test_jev_bridge.py             : shared LTM と jev-hooks 連携の隔離 fixture
 #   - .agents/skills/check-updates/tests/test_check_updates.py    : shared/Cursor 更新対象と Git 保全の隔離 fixture
+#   - .agents/skills/delegation/tests/test_quota_status.py        : 利用枠の照会と cooldown の隔離 fixture
 #
 # fail-fast しない: いずれかが FAIL しても残りを実行し、最後に全体集計する。
 # 全て PASS で exit 0、1 本でも FAIL なら exit 1。
@@ -44,7 +45,7 @@ for arg in "$@"; do
   case "$arg" in
     --full) FULL=1 ;;
     -h|--help)
-      sed -n '2,30p' "$0" | sed 's/^# \{0,1\}//'
+      sed -n '2,36p' "$0" | sed 's/^# \{0,1\}//'
       exit 0
       ;;
     *)
@@ -158,6 +159,7 @@ if [ "$FULL" = "1" ]; then
   run_full_target ".agents/skills/ai-ltm/tests/test_session_recall.py" python3 "${SCRIPT_DIR}/../.agents/skills/ai-ltm/tests/test_session_recall.py"
   run_full_target ".agents/skills/ai-ltm/tests/test_jev_bridge.py" python3 "${SCRIPT_DIR}/../.agents/skills/ai-ltm/tests/test_jev_bridge.py"
   run_full_target ".agents/skills/check-updates/tests/test_check_updates.py" python3 "${SCRIPT_DIR}/../.agents/skills/check-updates/tests/test_check_updates.py"
+  run_full_target ".agents/skills/delegation/tests/test_quota_status.py" python3 "${SCRIPT_DIR}/../.agents/skills/delegation/tests/test_quota_status.py"
   [ "$full_fail" -eq 0 ] || full_status="FAIL"
 fi
 
