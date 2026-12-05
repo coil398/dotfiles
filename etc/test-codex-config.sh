@@ -338,20 +338,22 @@ assert 0 < v2["min_wait_timeout_ms"] <= v2["default_wait_timeout_ms"] <= v2["max
 assert "fork_turns" not in v2
 assert "fork_context" not in v2
 assert "default_fork_turns" not in v2
-# Jev hooks はどの runtime にも登録しない。Codex の PreToolUse は
-# slot-only repository guard だけを登録する。
 pre_tool_use = config["hooks"]["PreToolUse"]
-assert len(pre_tool_use) == 1, pre_tool_use
+assert len(pre_tool_use) == 2, pre_tool_use
 assert pre_tool_use[0]["matcher"] == "Bash", pre_tool_use
 assert len(pre_tool_use[0]["hooks"]) == 1, pre_tool_use
 slot_guard = pre_tool_use[0]["hooks"][0]
-assert slot_guard["type"] == "command", slot_guard
-assert shlex.split(slot_guard["command"]) == [
-    "python3",
-    f"{fixture_path}/.claude/hooks/slot-only-repo-guard.py",
-], slot_guard
+assert shlex.split(slot_guard["command"]) == ["python3", f"{fixture_path}/.claude/hooks/slot-only-repo-guard.py"], slot_guard
+assert "matcher" not in pre_tool_use[1]
+assert pre_tool_use[1]["hooks"][0]["command"].endswith("/jev-hooks/hook.sh codex")
 for event in ("UserPromptSubmit", "SubagentStop", "Stop", "PermissionRequest"):
-    assert event not in config["hooks"], (event, config["hooks"].get(event))
+    assert len(config["hooks"][event]) == 1, (event, config["hooks"].get(event))
+assert len(config["hooks"]["PostToolUse"]) == 2
+assert config["hooks"]["PostToolUse"][0]["matcher"] == "Edit|Write|MultiEdit"
+assert "matcher" not in config["hooks"]["PostToolUse"][1]
+assert config["hooks"]["PostToolUse"][1]["hooks"][0]["command"].endswith("/jev-hooks/hook.sh codex")
+assert config["hooks"]["PermissionRequest"][0]["hooks"][0]["command"].endswith("/jev-hooks/permission-launcher.sh codex")
+assert config["hooks"]["PermissionRequest"][0]["hooks"][0]["timeout"] == 20
 
 skills = config["skills"]["config"]
 paths = [entry["path"] for entry in skills]
@@ -406,10 +408,14 @@ assert f"{home_path}/.codex/config.toml:post_tool_use:0:0" in state
 assert f"{fixture_path}/.codex/generated/config.toml:post_tool_use:0:0" in state
 assert state[f"{home_path}/.codex/config.toml:post_tool_use:0:0"]["trusted_hash"] == "sha256:keep-home"
 assert state[f"{fixture_path}/.codex/generated/config.toml:post_tool_use:0:0"]["trusted_hash"] == "sha256:keep-repo"
-assert len(config["hooks"]["PostToolUse"]) == 1
-assert config["hooks"]["PostToolUse"][0]["matcher"] == "Edit|Write|MultiEdit"
-commands = [h.get("command", "") for event, groups in config["hooks"].items() if isinstance(groups, list) for g in groups for h in g.get("hooks", [])]
-assert not any("jev-hooks/" in c for c in commands), commands
+stop_trust = [k for k in state if k.endswith(":stop:0:0")]
+assert stop_trust, state
+assert all(str(state[k].get("trusted_hash", "")).startswith("sha256:") for k in stop_trust)
+stop_groups = config["hooks"]["Stop"]
+assert len(stop_groups) == 1 and "matcher" not in stop_groups[0], stop_groups
+stop_hook = stop_groups[0]["hooks"][0]
+assert stop_hook["type"] == "command" and stop_hook["command"].endswith("/jev-hooks/hook.sh codex")
+assert stop_hook["timeout"] == 10 and stop_hook.get("async") is not True
 PY
 
 CONFIG="$FIXTURE/.codex/generated/config.toml"

@@ -703,6 +703,7 @@ deploy_codex_runtime() {
     fi
     deploy_private_skills "$HOME/.codex/skills" || return 1
     if [ -n "${CODEX_HOME:-}" ] && [ "$CODEX_HOME" != "$HOME/.codex" ]; then
+        python3 "$DOT_DIRECTORY/jev-hooks/codex-hook.py" --install-codex-hook "$CODEX_HOME" || return 1
         deploy_private_skills "$CODEX_HOME/skills" || return 1
     fi
 }
@@ -947,7 +948,7 @@ deploy_grok_runtime() {
             return 1
         fi
     fi
-    if ! python3 "$DOT_DIRECTORY/jev-hooks/install.py" grok --uninstall; then
+    if ! python3 "$DOT_DIRECTORY/jev-hooks/install.py" grok; then
         echo "[link.sh] error: Grok Jev hooks deployment failed" >&2
         return 1
     fi
