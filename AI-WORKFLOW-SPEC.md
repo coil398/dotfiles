@@ -57,6 +57,7 @@ homeの`~/.agents/`にある個人管理symlinkは維持し、このrepository�
 | 通常計画から専門検討・実装条件への統合 | [PIR²の専門検討から実装条件へ](.agents/skills/pir2/SKILL.md#専門検討から実装条件へ) |
 | 事前検討の実行者手順と専門基準の再利用 | [pre-implementation.md](.agents/skills/code-review-guidance/references/pre-implementation.md) |
 | 実装条件・前提不成立・修正方針の受け渡し | [implementation-delegation.md](.agents/skills/delegation/references/implementation-delegation.md) |
+| 利用枠の事前確認とcooldown記録 | [quota-status.py](.agents/skills/delegation/scripts/quota-status.py) |
 | レビュー対象・観点の解釈、配分、独立性、統合 | [reviewer](.agents/skills/reviewer/SKILL.md) |
 | 指摘の採否・相反する案の裁定 | [finding-reconciliation.md](.agents/skills/reviewer/references/finding-reconciliation.md) |
 | 実際の評価と観点別の専門基準 | [code-review-guidance](.agents/skills/code-review-guidance/SKILL.md)とそのreference |
