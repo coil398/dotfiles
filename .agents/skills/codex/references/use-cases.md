@@ -103,7 +103,7 @@
 | `worker` | `gpt-6-luna` / `medium`または`high` | コード調査（`medium`）、親が手順と完了条件を具体化した実装・実行・観測・回収 |
 | `synthesis` | `gpt-6.1-terra` / `medium` | 複数資料の照合・整理。結論の採否は親が決める |
 | `review` | `gpt-6.2-sol` / `high` | 独立レビュー、テスト・動作検証、UI確認、単一原因の debug |
-| `architecture` / `review_wide` | `gpt-6.2-astra` / `high` | アーキテクチャ検討、複数サービス・runtimeにまたがる差分のレビューと debug |
+| `architecture` / `review_wide` | `gpt-6.2-astra` / `medium` | アーキテクチャ検討、複数サービス・runtimeにまたがる差分のレビューと debug |
 | `expert` | `gpt-6.2-sol` / `medium` | 一般相談・分析・仮説、難しい独立作業、複数条件の統合 |
 | `expert_multi` | `gpt-6.2-sol` / `xhigh` | 複数の原因が絡む根本原因の調査 |
 | `expert_max` | `gpt-6.2-sol` / `max` | 親が明示した最難の単一問題に限る |
