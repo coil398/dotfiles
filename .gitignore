@@ -82,6 +82,7 @@ id_ed25519.*
 # Claude Code syncs claude.ai account skills into ~/.claude/skills/synced/, which
 # resolves into this repo through the ~/.claude/skills symlink. Runtime cache only.
 /.claude/skills/synced/
+/.claude/skills/.trash/
 # Machine-local Claude Code project permissions.
 /.claude/settings.local.json
 # AWS-provided skills installed locally by AWS tooling; not managed in dotfiles.
