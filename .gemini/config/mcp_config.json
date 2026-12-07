@@ -9,14 +9,6 @@
     },
     "hisyocode": {
       "serverUrl": "http://127.0.0.1:17475/mcp"
-    },
-    "notion": {
-      "command": "npx",
-      "args": [
-        "-y",
-        "mcp-remote",
-        "https://mcp.notion.com/mcp"
-      ]
     }
   },
   "_generated_by": "dotfiles/etc/sync-antigravity.sh"
