@@ -52,11 +52,6 @@ fi
 if command -v jq >/dev/null 2>&1; then
   if jq -e '._generated_by == "dotfiles/etc/sync-antigravity.sh"' "$MCP" >/dev/null; then
     ok "mcp _generated_by marker"
-    if jq -e '.mcpServers | has("notion") | not' "$MCP" >/dev/null; then
-      ok "notion is not loaded at user scope"
-    else
-      bad "notion user-scope OAuth bridge must not autostart"
-    fi
   else
     bad "mcp _generated_by marker"
   fi

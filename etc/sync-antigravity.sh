@@ -87,14 +87,12 @@ RULE_EOF
 }
 
 build_mcp_json() {
-  # Notion is project-scoped. The user-scope stdio bridge otherwise opens
-  # OAuth when Antigravity starts, even for projects that do not use Notion.
-  # Convert type:remote -> serverUrl (the Antigravity MCP schema).
+  # Exclude other-runtime-only servers. Convert type:remote -> serverUrl
+  # (Antigravity MCP schema uses serverUrl for SSE transport).
   jq '
     .mcpServers
     | with_entries(
-        select(.key != "notion")
-        | select(.value.claudeCodeOnly != true)
+        select(.value.claudeCodeOnly != true)
         | select(.value.openCodeOnly != true)
         | select(.value.codexOnly != true)
         | select(.value.cursorOnly != true)
