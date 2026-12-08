@@ -219,7 +219,7 @@ sync_mcp_after="$(shasum "$sync_mcp_target" | awk '{print $1}')"
 [ "$sync_mcp_before" = "$sync_mcp_after" ] && ok "sync-antigravity leaves MCP symlink target unchanged" || bad "sync-antigravity leaves MCP symlink target unchanged"
 
 # --- G. Antigravity CLI settings merge ---
-unset ANTIGRAVITY_CLI_SETTINGS_FILE
+unset ANTIGRAVITY_CLI_SETTINGS_FILE ANTIGRAVITY_SHARED_CONFIG_FILE
 SETTINGS_SYNC="${SCRIPT_DIR}/sync-antigravity-settings.sh"
 PERMISSIONS="${DOT_DIR}/.gemini/antigravity-cli/permissions.json"
 SETTINGS_HOME="${WORK}/settings-home"
@@ -337,6 +337,108 @@ for invalid_settings in '{"permissions":"invalid"}' '{"permissions":{"allow":"in
     invalid_after="$(shasum "$SETTINGS" | awk '{print $1}')"
     [ "$invalid_before" = "$invalid_after" ] && ok "invalid permissions remain unchanged" || bad "invalid permissions remain unchanged"
   fi
+done
+
+# --- H. Antigravity Shared config merge ---
+file_mode() {
+  if [ "$(uname -s)" = Darwin ]; then stat -f '%Lp' "$1"; else stat -c '%a' "$1"; fi
+}
+file_hash() { shasum "$1" | awk '{print $1}'; }
+
+SHARED_HOME="${WORK}/shared-home"
+SHARED_SETTINGS="${SHARED_HOME}/.gemini/antigravity-cli/settings.json"
+SHARED="${SHARED_HOME}/.gemini/config/config.json"
+mkdir -p "$SHARED_HOME"
+
+if HOME="$SHARED_HOME" bash "$SETTINGS_SYNC" >"${WORK}/shared-create.log" 2>&1 \
+  && [ -f "$SHARED" ] && jq -e '.userSettings.globalPermissionGrants.allow == ["mcp(*)"]' "$SHARED" >/dev/null \
+  && [ "$(file_mode "$SHARED")" = 600 ]; then
+  ok "shared config sync creates MCP allow rule with mode 600"
+else
+  bad "shared config sync creates MCP allow rule with mode 600"
+fi
+if HOME="$SHARED_HOME" bash "$SETTINGS_SYNC" >"${WORK}/shared-create-rerun.log" 2>&1 \
+  && grep -q 'unchanged:.*config.json' "${WORK}/shared-create-rerun.log" \
+  && HOME="$SHARED_HOME" bash "$SETTINGS_SYNC" --check >/dev/null 2>&1; then
+  ok "new shared config rerun unchanged and check passes"
+else
+  bad "new shared config rerun unchanged and check passes"
+fi
+
+# settings.json matches but config.json lacks the rule: --check must fail without writing.
+printf '%s\n' '{"userSettings":{"voiceName":"Puck"}}' >"$SHARED"
+shared_before="$(file_hash "$SHARED")"
+if HOME="$SHARED_HOME" bash "$SETTINGS_SYNC" --check >/dev/null 2>&1; then
+  bad "check rejects missing shared config MCP allow rule"
+else
+  ok "check rejects missing shared config MCP allow rule"
+fi
+[ "$shared_before" = "$(file_hash "$SHARED")" ] && ok "check leaves shared config unchanged" || bad "check leaves shared config unchanged"
+
+printf '%s\n' '{"plugins":{"swarm":{"enabled":true}},"userSettings":{"voiceName":"Puck","globalPermissionGrants":{"allow":["command(git)"],"deny":["command(rm -rf)"]}}}' >"$SHARED"
+chmod 644 "$SHARED"
+if HOME="$SHARED_HOME" bash "$SETTINGS_SYNC" >"${WORK}/shared-merge.log" 2>&1 \
+  && jq -e '.plugins == {"swarm":{"enabled":true}} and .userSettings.voiceName == "Puck" and .userSettings.globalPermissionGrants.deny == ["command(rm -rf)"] and .userSettings.globalPermissionGrants.allow == ["command(git)","mcp(*)"]' "$SHARED" >/dev/null; then
+  ok "existing shared config fields and permission rules are preserved"
+else
+  bad "existing shared config fields and permission rules are preserved"
+fi
+if [ "$(file_mode "$SHARED")" = 600 ] && ! compgen -G "${SHARED}.tmp.*" >/dev/null; then
+  ok "merged shared config mode is 600 and temporary file is removed"
+else
+  bad "merged shared config mode is 600 and temporary file is removed"
+fi
+shared_merged="$(jq -S . "$SHARED")"
+if HOME="$SHARED_HOME" bash "$SETTINGS_SYNC" >"${WORK}/shared-rerun.log" 2>&1 \
+  && grep -q 'unchanged:.*config.json' "${WORK}/shared-rerun.log" \
+  && [ "$(jq -S . "$SHARED")" = "$shared_merged" ] \
+  && HOME="$SHARED_HOME" bash "$SETTINGS_SYNC" --check >/dev/null 2>&1; then
+  ok "merged shared config rerun is stable and check passes"
+else
+  bad "merged shared config rerun is stable and check passes"
+fi
+
+# Invalid shared config must be rejected before either file is written.
+# reject_shared <label>: settings.json is left unsynced; both files must stay unchanged.
+reject_shared() {
+  local label="$1" settings_before shared_before_r
+  rm -f "$SHARED_SETTINGS"
+  printf '%s\n' '{"model":"unsynced"}' >"$SHARED_SETTINGS"
+  settings_before="$(file_hash "$SHARED_SETTINGS")"
+  if [ -f "$SHARED" ] && [ ! -L "$SHARED" ]; then shared_before_r="$(file_hash "$SHARED")"; else shared_before_r=""; fi
+  if HOME="$SHARED_HOME" bash "$SETTINGS_SYNC" >/dev/null 2>&1; then
+    bad "shared config sync rejects ${label}"
+    return
+  fi
+  ok "shared config sync rejects ${label}"
+  if [ "$settings_before" = "$(file_hash "$SHARED_SETTINGS")" ] \
+    && { [ -z "$shared_before_r" ] || [ "$shared_before_r" = "$(file_hash "$SHARED")" ]; }; then
+    ok "${label}: settings and shared config remain unchanged"
+  else
+    bad "${label}: settings and shared config remain unchanged"
+  fi
+}
+
+shared_link_target="${WORK}/shared-link-target.json"
+printf '%s\n' '{"userSettings":{"voiceName":"preserve"}}' >"$shared_link_target"
+rm -f "$SHARED"
+ln -s "$shared_link_target" "$SHARED"
+shared_link_before="$(file_hash "$shared_link_target")"
+reject_shared "shared config symlink"
+[ -L "$SHARED" ] && [ "$shared_link_before" = "$(file_hash "$shared_link_target")" ] && ok "shared config symlink and target are preserved" || bad "shared config symlink and target are preserved"
+
+rm -f "$SHARED"
+printf '%s\n' '{broken json' >"$SHARED"
+reject_shared "invalid shared config JSON"
+
+rm -f "$SHARED"
+mkdir "$SHARED"
+reject_shared "shared config directory"
+rmdir "$SHARED"
+
+for invalid_shared in '{"userSettings":"invalid"}' '{"userSettings":{"globalPermissionGrants":"invalid"}}' '{"userSettings":{"globalPermissionGrants":{"allow":"invalid"}}}'; do
+  printf '%s\n' "$invalid_shared" >"$SHARED"
+  reject_shared "invalid shared config shape ${invalid_shared}"
 done
 
 echo "Antigravity contracts: pass=${pass} fail=${fail}"

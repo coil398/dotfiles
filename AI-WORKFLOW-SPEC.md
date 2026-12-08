@@ -426,7 +426,7 @@ Default `bash etc/sync-antigravity.sh` does:
 - Support `bash etc/sync-antigravity.sh --check` (no write; exit non-zero if generated outputs would change).
 
 `etc/link.sh` deploys `.gemini/GEMINI.md` to the always-on `~/.gemini/GEMINI.md`, Antigravity configuration to `~/.gemini/config/`, and links `~/.agents/skills` so shared skills are discovered. It also links `.gemini/config/plugins/`; the dotfiles plugin's `rules/AGENTS.md` supplies agy-specific instructions, and its skills are discovered without entering the shared skill tree.
-`etc/sync-antigravity-settings.sh` merges `.gemini/antigravity-cli/permissions.json` into `permissions.allow` in `~/.gemini/antigravity-cli/settings.json`, preserving existing settings and permission rules. `etc/link.sh` runs it from `deploy_gemini_runtime`.
+`etc/sync-antigravity-settings.sh` merges `.gemini/antigravity-cli/permissions.json` into `permissions.allow` in `~/.gemini/antigravity-cli/settings.json` and into `userSettings.globalPermissionGrants.allow` in the Shared config `~/.gemini/config/config.json`, preserving existing settings and permission rules. Both files are validated before either is written, and `--check` verifies both. `etc/link.sh` runs it from `deploy_gemini_runtime`.
 If Antigravity sync or any required link operation fails, `etc/link.sh` exits
 nonzero and does not report the deployment as complete.
 
