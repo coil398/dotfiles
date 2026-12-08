@@ -93,7 +93,7 @@ class PermissionHookTest(unittest.TestCase):
             "git push --force-with-lease origin feature",
             "git push origin +main",
             "git reset --hard HEAD~1",
-            "bash scripts/*** prod",
+            "bash scripts/db.bash prod",
             "cat ~/.ssh/id_rsa",
             "mysql -e 'DELETE FROM users'",
             "find . -name x -delete",
