@@ -300,7 +300,6 @@ cp "$TEST_ROOT/config.second.toml" "$CONFIG"
 
 python3 - "$FIXTURE/.codex/generated/config.toml" "$FIXTURE" "$HOME_FIXTURE" <<'PY'
 import sys
-import shlex
 import tomllib
 from pathlib import Path
 
@@ -339,13 +338,9 @@ assert "fork_turns" not in v2
 assert "fork_context" not in v2
 assert "default_fork_turns" not in v2
 pre_tool_use = config["hooks"]["PreToolUse"]
-assert len(pre_tool_use) == 2, pre_tool_use
-assert pre_tool_use[0]["matcher"] == "Bash", pre_tool_use
-assert len(pre_tool_use[0]["hooks"]) == 1, pre_tool_use
-slot_guard = pre_tool_use[0]["hooks"][0]
-assert shlex.split(slot_guard["command"]) == ["python3", f"{fixture_path}/.claude/hooks/slot-only-repo-guard.py"], slot_guard
-assert "matcher" not in pre_tool_use[1]
-assert pre_tool_use[1]["hooks"][0]["command"].endswith("/jev-hooks/hook.sh codex")
+assert len(pre_tool_use) == 1, pre_tool_use
+assert "matcher" not in pre_tool_use[0]
+assert pre_tool_use[0]["hooks"][0]["command"].endswith("/jev-hooks/hook.sh codex")
 for event in ("Stop",):
     assert len(config["hooks"][event]) == 1, (event, config["hooks"].get(event))
 assert "UserPromptSubmit" not in config["hooks"]

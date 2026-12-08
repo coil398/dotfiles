@@ -362,10 +362,6 @@
           },
           {
             "type": "command",
-            "command": "python3 ~/.claude/hooks/slot-only-repo-guard.py"
-          },
-          {
-            "type": "command",
             "command": "python3 ~/.claude/hooks/codex-skill-guard.py"
           }
         ]

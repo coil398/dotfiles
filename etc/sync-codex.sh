@@ -230,21 +230,6 @@ build_hooks_section_toml() {
     printf 'command = %s\n' "$stop_command"
     echo 'timeout = 10'
   done
-  local slot_guard_path slot_guard_command
-  if ! slot_guard_path="$(shell_quote "${DOT_DIR}/.claude/hooks/slot-only-repo-guard.py")"; then
-    return 1
-  fi
-  if ! slot_guard_command="$(toml_quote "python3 ${slot_guard_path}")"; then
-    warn "failed to encode Codex slot guard command"
-    return 1
-  fi
-  echo
-  echo "[[hooks.PreToolUse]]"
-  echo 'matcher = "Bash"'
-  echo
-  echo "[[hooks.PreToolUse.hooks]]"
-  echo 'type = "command"'
-  printf 'command = %s\n' "$slot_guard_command"
   echo
   echo "[[hooks.PreToolUse]]"
   echo
