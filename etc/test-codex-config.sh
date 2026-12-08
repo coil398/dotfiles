@@ -346,8 +346,10 @@ slot_guard = pre_tool_use[0]["hooks"][0]
 assert shlex.split(slot_guard["command"]) == ["python3", f"{fixture_path}/.claude/hooks/slot-only-repo-guard.py"], slot_guard
 assert "matcher" not in pre_tool_use[1]
 assert pre_tool_use[1]["hooks"][0]["command"].endswith("/jev-hooks/hook.sh codex")
-for event in ("UserPromptSubmit", "SubagentStop", "Stop"):
+for event in ("Stop",):
     assert len(config["hooks"][event]) == 1, (event, config["hooks"].get(event))
+assert "UserPromptSubmit" not in config["hooks"]
+assert "SubagentStop" not in config["hooks"]
 assert "PermissionRequest" not in config["hooks"]
 assert len(config["hooks"]["PostToolUse"]) == 2
 assert config["hooks"]["PostToolUse"][0]["matcher"] == "Edit|Write|MultiEdit"

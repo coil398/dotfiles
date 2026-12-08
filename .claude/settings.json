@@ -386,15 +386,18 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bash ~/.claude/lib/sync-opencode-hook.sh"
+            "command": "bash ~/.claude/lib/sync-opencode-hook.sh",
+            "if": "Edit(~/dotfiles/**)"
           },
           {
             "type": "command",
-            "command": "bash ~/.claude/lib/sync-codex-hook.sh"
+            "command": "bash ~/.claude/lib/sync-codex-hook.sh",
+            "if": "Edit(~/dotfiles/**)"
           },
           {
             "type": "command",
-            "command": "bash ~/.claude/lib/sync-devin-hook.sh"
+            "command": "bash ~/.claude/lib/sync-devin-hook.sh",
+            "if": "Edit(~/dotfiles/**)"
           },
           {
             "type": "command",
@@ -421,11 +424,6 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bash ~/.claude/lib/jev-hook.sh",
-            "timeout": 10
-          },
-          {
-            "type": "command",
             "command": "echo '{\"hookSpecificOutput\":{\"hookEventName\":\"UserPromptSubmit\",\"additionalContext\":\"ユーザーへ見える文章（途中の一言、手順の一覧、wrap_up、最後の報告）はすべて日本語で書く。要約や通知が英語でも英語に切り替えない。\"}}'"
           }
         ]
@@ -443,17 +441,6 @@
       }
     ],
     "Stop": [
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "bash ~/.claude/lib/jev-hook.sh",
-            "timeout": 10
-          }
-        ]
-      }
-    ],
-    "SubagentStop": [
       {
         "hooks": [
           {

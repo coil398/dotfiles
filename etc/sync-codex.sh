@@ -221,7 +221,7 @@ build_hooks_section_toml() {
   echo 'timeout = 10'
   echo 'statusMessage = "Checking requested deliverables"'
   local event
-  for event in UserPromptSubmit PostToolUse SubagentStop; do
+  for event in PostToolUse; do
     echo
     echo "[[hooks.${event}]]"
     echo
