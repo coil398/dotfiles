@@ -43,7 +43,7 @@ description: コード・設計・指示のレビュー依頼で、対象と観�
 
 選んだ担当を並列に起動し、全担当の起動を終えてから待つ（既定は下のOpus・Solの2体とし、明示指定や親runtimeの枯渇フォールバック規則がある場合はその構成に従う）。起動経路は親のruntimeで決める。
 
-- Opus: Claude Codeの親は`general-purpose`に`model: "opus"`を指定する。それ以外の親は共有`claude` Skillの「独立レビュー」を使う。
+- Opus: Claude Codeの親は`general-purpose`に`model: "opus"`と`effort: "high"`を指定する。それ以外の親は共有`claude` Skillの「独立レビュー」を使う。
 - Sol: Codexの親は共有`codex` Skillの用途別カタログにある「独立レビュー」の配分でnative subagentを起動する。それ以外の親は共有`codex` Skillの「独立レビュー」を使う。
 
 担当は親の会話履歴を引き継がない新しい文脈で起動する（Codexでは`fork_turns="none"`を明示する）。独立担当を起動できなければ未実施範囲を返し、自己レビューを独立評価済みとしない。関係しない実装・静的確認は止めない。両方に同じ変更状態を渡し、各依頼に次の条件を含める。
