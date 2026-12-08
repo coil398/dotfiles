@@ -52,7 +52,7 @@
 - 複数のrepository、submodule、配布用copyにまたがる変更では、編集先・反映先のGit rootとupstreamを区別します。commit/pushを依頼されたら所属、commit、remote到達、残るstaged/unstaged/untrackedをrepositoryごとに確認します。未依頼のrepositoryや別作業を公開しません。
 - 自動生成物は手編集せず、SSOTのsourceを直して該当する生成commandで再生成します。生成元はprojectの指示から確認します。
 - PRは、単独でmergeできる単位に分ける理由がある場合だけ分割し、分割したものは順にmergeします。
-- 作業のために自分で作ったgit worktree・一時clone・local branchは、そのPRがmergeまたはcloseされた時点で、同じturnのうちに確認なしで削除してから報告します。PRを作らない作業では成果をpushした時点、成果を残さない検証用ならその検証の終了時点で削除します。worktreeは `git worktree remove`（残る差分が生成物・未追跡のノイズだけだと内容を確認した場合は `--force`）、cloneは `trash` で除き、続けて元repositoryで `git worktree prune` とそのlocal branchの削除を行います。未pushのcommitや未commitの成果が残る場合だけ削除せず、pathと理由を報告に書きます。open PRのworktreeは、そのPRをmergeまたはcloseする担当が削除します。
+- 作業のために自分で作ったgit worktree・一時clone・local branchは、そのPRがmergeまたはcloseされた時点で、同じturnのうちに確認なしで削除してから報告します。PRを作らない作業では成果をpushした時点、成果を残さない検証用ならその検証の終了時点で削除します。worktreeは `git worktree remove`（残る差分が生成物・未追跡のノイズだけだと内容を確認した場合は `--force`）、cloneは `rm -rf` で削除し、続けて元repositoryで `git worktree prune` とそのlocal branchの削除を行います。未pushのcommitや未commitの成果が残る場合だけ削除せず、pathと理由を報告に書きます。open PRのworktreeは、そのPRをmergeまたはcloseする担当が削除します。
 
 ## 実装・委譲・受入
 
@@ -76,6 +76,7 @@
 - permission promptやtoolの拒否を避ける目的で、個別のcommandを権限のallow listへ都度追加する対処を提案・実行しません。promptの出ない既存の経路へ組み替えます。
 - 依頼範囲内で許可されたfile取得・検索・copyは、利用可能な手段で実行して結果を確認します。実アクセス制御、承認、データ保全は守ります。
 - ディスク容量の確保では、再生成できるcache・log・build成果物・一時fileを先に消します。application本体や常用toolは、使われていないと実測できたものだけを消し、確証がないものは候補として報告します。
+- fileやdirectoryを消すときはゴミ箱へ移さず削除します。Git管理下のfileは `git rm`、git worktreeは `git worktree remove` で消します。
 - 自分で完了させる依頼を、ユーザー入力必須のUIを開いて放置する手順へ置き換えません。処理中、入力待ち、失敗を実測で区別し、入力がなければ進まない処理を成功待ちとして無期限にpollしません。
 - 実アクセス制御のdenyに名前が一致する既存fileの有無や場所を調べるときは、一致するpathをtool引数へ直接書かず、patternを使って探索します。runtimeによっては、denyに一致した時点で報告できないままturnが終わるためです。denyが保護する内容を、表記を変えた別の呼出しで読むことはしません。拒否を招く名前の新規pathを作らず、他のdeny patternにも一致させません。
 - 継続できない場合は、その時点で、確認した原因、試した許可済みの代替、必要な入力を報告します。同じ承認要求を繰り返さず、独立して進められる作業は続けます。
