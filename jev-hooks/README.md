@@ -80,6 +80,16 @@ Claude CodeのStopは入力の`prompt_id`を依頼単位として継続回数を
 
 キーワード一致による抽出なので、該当行の有無は運用の有無を保証しません。拒否された操作の再試行や分類器への再申請は行いません。
 
+## auto mode の拒否の再判定
+
+`jev-hooks/claude-mod` の `jev-auto-judge` mod は、Claude Code の auto mode でモデル自身の呼び出しを分類器が拒否したときだけ、同じツール名と引数を既存の `permission-launcher.sh claude` に渡して Jev の共通許可判定を行います。Jev が許可した場合はその呼び出しを実行し、それ以外は分類器の拒否を維持します。他のpluginが起点の呼び出しと、分類器が拒否していない呼び出しは対象外です。
+
+このmodは `.claude/settings.json` の `env.CLAUDE_CODE_PLUGIN_DIRS` で読み込みます。`JEV_HOOKS_MODE=off` の場合、launcherはJevを呼ばず拒否応答を返します。env項目を外すとmodは読み込まれません。
+
+人の確認が必須のツール、plan modeでの書き込み、auto modeが常に自分で判定する呼び出しでは、エンジンがmodのallowを適用しません。
+
+これは `denial-evidence` による拒否理由の根拠整理とは別の機能です。こちらは拒否後に根拠を返すだけですが、このmodは分類器のdeny後にJevへ許可判定を依頼します。
+
 ## 権限リクエストの自動判定
 
 `permission-adapter.py`はruntime入力を共通policyで評価し、そのruntimeの許可・拒否形式で返します。`CREDENTIALS`・`Artifact`などのhard denyは常に拒否し、限定した通常操作はローカル判定で許可します。その他の固定リスク判定は、ユーザー発言コンテキストがあればJevへ渡し、`allow_user_directed`でのみ許可します。通常のJev判定は`allow_routine`または`allow_user_directed`をconfidence threshold以上で許可し、許可2択の合算確率もthreshold以上なら最多の許可選択肢を採用します。低confidence・不明・API失敗は拒否します。ユーザー発言コンテキストには直近最大6件のユーザー発言や`lastUserInput`などを使います。Antigravityは`transcriptPath`と`lastUserInput`を読み、`update_steps`をローカル許可します。Jev判定が必要な操作は`JEV_HOOKS_MODE=off`、API keyなし、API失敗時に拒否します。固定policyで許可する限定操作はAPI keyなしでも実行できます。編集はworkspaceまたは一時directory内なら固定policyで許可し、それ以外のhome内pathはJevへ渡します。読み取りはcredentialとhome外のpathを拒否し、その他は固定policyで許可します。拒否された操作はスキップし、同じ操作を言い換えて再試行せず、残りの作業と最終報告を続ける指示を返します。`AGY_DELEGATED_BY_RUNNER=1`のAntigravityでは、固定policyで決まらない操作のうち`git commit`と`git push`を除く`Bash`実行をローカル判定で許可し、workspace外の編集や未登録ツールは拒否します。

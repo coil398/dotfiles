@@ -1,0 +1,5 @@
+{
+  "name": "jev-auto-judge",
+  "version": "0.1.0",
+  "description": "auto mode の分類器が拒否した呼び出しを Jev の許可判定にかけ、許可なら実行する"
+}
