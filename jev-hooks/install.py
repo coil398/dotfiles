@@ -55,6 +55,14 @@ def install(runtime: str, home: Path, check: bool = False, uninstall: bool = Fal
         raise ValueError("invalid hooks configuration")
     current = dict(previous)
     hooks = dict(previous.get("hooks", {}))
+    for event in (("preToolUse",) if runtime == "cursor" else ("PreToolUse",)):
+        existing = hooks.get(event, [])
+        if isinstance(existing, list):
+            kept = without_owned(existing)
+            if kept:
+                hooks[event] = kept
+            else:
+                hooks.pop(event, None)
     if runtime == "cursor":
         current.setdefault("version", 1)
     for event, entries in additions.items():

@@ -129,10 +129,8 @@ class TrustTests(unittest.TestCase):
 
         events = [
             ("Stop", "stop", None),
-            ("UserPromptSubmit", "user_prompt_submit", None),
             ("PreToolUse", "pre_tool_use", "Bash"),
             ("PostToolUse", "post_tool_use", "Edit|Write"),
-            ("SubagentStop", "subagent_stop", None),
         ]
         lines = [
             "[[hooks.Stop]]",

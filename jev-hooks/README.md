@@ -1,6 +1,6 @@
 # Jev hooks
 
-コーディングエージェントの完了・質問・再試行・差分・スキル選択を、TypeSafe Jevの構造化判定で補助します。通常の新しいツール判定は助言です。Stopのみ、依頼済み成果物が未提出で続行できると判断した場合に回数制限付きで継続します。最終回答が未完了項目を認めていても、別の許可済み作業が残れば継続します。実アクセス拒否で全ての調査経路が尽きている場合は、拒否された操作を別手段で再試行せず阻害理由を報告します。新しい通常turnでは継続回数をリセットし、継続中に挿入した内部hook promptは新しいユーザーturnとして数えません。「進めてよいですか」のような依頼済み作業への確認だけで止まった場合も続行させます。ユーザーが「できる？」「やるべき？」と尋ね、最後の返答が実行できる・実行した方がよいと判断したうえで「進めますか？」と確認して止まった場合も、確認せずに実行させます。複数案から好みを選ぶ判断や、削除・本番変更・外部送信など取り消せない操作の確認では止めます。最後の返答が「まだ確かめていない」点を挙げ、そのうち手元のファイル・コマンド・テスト・ローカル環境で確かめられるものがあるとモデルが判断した場合も、確かめてから終えるよう続行させます。別環境・別DBなど手元で再現できない点だけなら止めません。接続・ツール・コマンド・やり方が一度うまくいかなかっただけで依頼作業を諦めて止まった場合は、同じ正規の経路での確認し直し（ツールの有無の確認、再接続、再実行）と、許可済みの正規の別手段での再試行を指示して続行させます。迂回の禁止や確認を出さない指示は諦めてよい理由として扱わず、正規の経路で再試行しても具体的なエラーが続く場合、実際の権限拒否、ユーザーにしかできない操作の場合は止めます。この理由での続行は1依頼あたり2回までです。続行は他の理由と合わせて1つの依頼あたり`JEV_HOOKS_MAX_CONTINUATIONS`回までです。Codex hookは連続継続上限20回、confidence threshold 0.5を使用します。
+コーディングエージェントの完了・質問・再試行・差分を、TypeSafe Jevの構造化判定で補助します。通常の新しいツール判定は助言です。Stopのみ、依頼済み成果物が未提出で続行できると判断した場合に回数制限付きで継続します。最終回答が未完了項目を認めていても、別の許可済み作業が残れば継続します。実アクセス拒否で全ての調査経路が尽きている場合は、拒否された操作を別手段で再試行せず阻害理由を報告します。新しい通常turnでは継続回数をリセットし、継続中に挿入した内部hook promptは新しいユーザーturnとして数えません。「進めてよいですか」のような依頼済み作業への確認だけで止まった場合も続行させます。ユーザーが「できる？」「やるべき？」と尋ね、最後の返答が実行できる・実行した方がよいと判断したうえで「進めますか？」と確認して止まった場合も、確認せずに実行させます。複数案から好みを選ぶ判断や、削除・本番変更・外部送信など取り消せない操作の確認では止めます。最後の返答が「まだ確かめていない」点を挙げ、そのうち手元のファイル・コマンド・テスト・ローカル環境で確かめられるものがあるとモデルが判断した場合も、確かめてから終えるよう続行させます。別環境・別DBなど手元で再現できない点だけなら止めません。接続・ツール・コマンド・やり方が一度うまくいかなかっただけで依頼作業を諦めて止まった場合は、同じ正規の経路での確認し直し（ツールの有無の確認、再接続、再実行）と、許可済みの正規の別手段での再試行を指示して続行させます。迂回の禁止や確認を出さない指示は諦めてよい理由として扱わず、正規の経路で再試行しても具体的なエラーが続く場合、実際の権限拒否、ユーザーにしかできない操作の場合は止めます。この理由での続行は1依頼あたり2回までです。続行は他の理由と合わせて1つの依頼あたり`JEV_HOOKS_MAX_CONTINUATIONS`回までです。Codex hookは連続継続上限20回、confidence threshold 0.5を使用します。
 
 Python 3.11以上が必要です。API URLはHTTPSを使い、HTTPはloopbackアドレスのローカル検証に限ります。API応答のリダイレクトは追跡しません。
 
@@ -22,8 +22,6 @@ python3 jev-hooks/jev.py usage --days 30
 python3 jev-hooks/jev.py usage --days 30 --cwd .
 python3 jev-hooks/jev.py usage --days 30 --json
 python3 jev-hooks/jev.py usage --days 30 --html /tmp/jev-usage.html
-printf '%s' '{"query":"PRのコードレビュー","cwd":"/path/to/repo"}' | python3 jev-hooks/jev.py skills
-printf '%s' '{"tool_name":"Bash","tool_input":{"command":"git push origin main"},"reason":"[Rule]","cwd":"/path/to/repo"}' | python3 jev-hooks/jev.py denial-evidence
 ```
 
 HTMLはローカルの静的レポートです。外部CDNやサーバーは不要で、生成時点のデータを表示します。最新情報は同じコマンドで再生成します。
@@ -56,29 +54,13 @@ stateディレクトリとtask state・JSONLログは、書込時にowner限定�
 | 入り口 | Claude Code | Codex | Cursor | Grok Build | Devin CLI |
 |---|---|---|---|---|---|
 | 完了・成果物・不要な再承認 | Stop継続 | Stop継続 | stop継続 | 未登録 | Stop継続 |
-| 入力からスキル候補提示 | 未登録 | 未登録 | 明示CLI | 明示CLI | 明示CLI |
 | 質問前・再試行・編集・委譲 | PreToolUse助言 | PreToolUse助言 | 未登録 | PreToolUse観測 | 未登録 |
 | ツール結果・失敗 | PostToolUse/Failure | PostToolUse | postToolUse/Failure | PostToolUse/Failure観測 | 未登録 |
-| 子の返却内容 | 未登録 | 未登録 | 未登録 | 未登録 | 未登録 |
 
 Claude CodeとCodexのtool/prompt追加context（`hookSpecificOutput.additionalContext`）、Cursorのpost-tool追加context、Grokの観測専用出力を区別します。Grokのpassiveイベントはstdoutが無視されるため、Stop再開を実装済みとは扱いません。CursorのpreToolUseは追加contextを安全に渡す契約を確認できないため登録しません。Claude CodeのPreToolUseは`permissionDecision`を出さず、contextはツール結果の横に届きます。
 
-Claude CodeのStopは入力の`prompt_id`を依頼単位として継続回数を数え、ない場合はtranscriptの最後の実ユーザー発話で決めます。Projectsのスレッドでは、wakeの人のメッセージと指示役のrelay（ユーザー発言の引用とnote）を依頼として読み、最後の本文より後に返信ツール（`*__post_message`・`*__send_message`）で送った本文を最後の返答として判定します。画像などで末尾の読込範囲に依頼が入らない場合は、transcriptを末尾から遡って直近の依頼を補います。`background_tasks`が実行中のStopはバックグラウンド待ちとして評価せず終了を許可します。transcriptではisMeta行（Stop hook feedbackを含む）、通知・peer由来の行、main transcript内のsidechain行を依頼として数えません。子の返却は`SubagentHandback`の`message`を優先して評価します。ハーネスの内部で行うスキル選択・事前読込まですべて捕捉できるわけではありません。
+Claude CodeのStopは入力の`prompt_id`を依頼単位として継続回数を数え、ない場合はtranscriptの最後の実ユーザー発話で決めます。Projectsのスレッドでは、wakeの人のメッセージと指示役のrelay（ユーザー発言の引用とnote）を依頼として読み、最後の本文より後に返信ツール（`*__post_message`・`*__send_message`）で送った本文を最後の返答として判定します。画像などで末尾の読込範囲に依頼が入らない場合は、transcriptを末尾から遡って直近の依頼を補います。`background_tasks`が実行中のStopはバックグラウンド待ちとして評価せず終了を許可します。transcriptではisMeta行（Stop hook feedbackを含む）、通知・peer由来の行、main transcript内のsidechain行を依頼として数えません。
 
-スキルは実在する`SKILL.md`のname/descriptionから候補を提示します。runtime側で無効化されたスキルは候補から外します。Claude Codeでは`~/.claude/settings.json` < プロジェクトの`.claude/settings.json` < `.claude/settings.local.json`の順にマージした`skillOverrides`で`"off"`の名前、Codexでは`$CODEX_HOME/config.toml`（既定`~/.codex/config.toml`）の`[[skills.config]]`で`enabled = false`とした`path`（実体pathで照合）です。実効カタログの置換や、ユーザー明示指定の取り消しはしません。`JEV_HOOKS_SKILL_ROOTS`で探索ルートをOSのパス区切り文字で指定できます。
-
-## auto mode 拒否の根拠
-
-`denial-evidence`はClaude Codeの`PermissionDenied`入力（`tool_name`・`tool_input`・`reason`・`cwd`・`transcript_path`）を受け取り、拒否された操作が本当に危険かを判断する材料をJSONで返します。APIキーは不要で、通信しません。hookやレポートへの接続は利用者が決め、このコマンド自体はどのhookにも登録しません。
-
-- `denial`: 拒否の種類（`classifier_verdict` / `no_verdict` / `classifier_unavailable`）と、`reason`の角括弧から取った規則名。
-- `user_requests`: transcriptから取った直近最大3件の依頼。
-- `repository`: `git -C`の読み取りで得たroot・現在のブランチ・既定ブランチ・origin。
-- `documented_rules`: README・CLAUDE.md・AGENTS.md・CONTRIBUTINGなどで、操作の引数（プログラム名を除く）やブランチ名を含む行。含む語が多い行から最大20件。
-- `environment`・`impact`: 操作文字列とブランチ・remoteから読み取った本番/検証/開発/ローカルの手がかりと、push・履歴書換え・削除・外部送信・deploy・DB操作などの影響の手がかり。
-- `summary_ja`: 上記をユーザーへそのまま示せる短い日本語にまとめたもの。
-
-キーワード一致による抽出なので、該当行の有無は運用の有無を保証しません。拒否された操作の再試行や分類器への再申請は行いません。
 
 ## 設定
 
@@ -102,7 +84,6 @@ Claude CodeのStopは入力の`prompt_id`を依頼単位として継続回数を
 
 - 完了判定: 直近最大8件の依頼（各100文字）、最後の返答（600文字）、ツールの種別・成否ごとの件数、変更ファイル数を送ります。Codex compactionに現turnの `turn_id` と一致するassistant contextがあれば、`history_notes` にphaseとmessage-complete状態を付けて合計600文字まで含めます。これは不完全なcontext情報であり、現在の最後の返答やtask完了の証拠として扱いません。ツールのコマンド・出力・失敗本文、変更パス、作業ディレクトリは送信しません。
 - 新判定: 対象イベントのツール引数/結果の短い抜粋、依頼の抜粋、直近失敗の要約。readだけではAPIを呼びません。
-- スキル選択: 依頼と候補のname/description。
 
 機密キー名や典型的な秘密値を除去し、入力サイズを制限します。除去は最善努力で、未知の秘密形式すべてを保証するものではありません。モデルはデータからのみ選択し、hookへの命令として取り扱いません。
 

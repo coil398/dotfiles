@@ -157,15 +157,6 @@ class GuardTests(unittest.TestCase):
         self.assertTrue(guards._is_read_only_command({"command": "rg -n pytest README.md"}))
         self.assertTrue(guards._is_read_only_command({"command": "rg 'a > b' README.md"}))
 
-    def test_subagent_partial_provenance_does_not_send_summary(self):
-        from types import SimpleNamespace
-        context = SimpleNamespace(user_messages=[object()], tool_records=[object()], window_truncated=True,
-                                  found_turn_start=False, parse_errors=0)
-        payload = {"agent_transcript_path": "/synthetic/transcript", "turn_id": "t", "last_assistant_message": "PRIVATE_MEMORY_SENTINEL"}
-        with patch("jev_hooks.transcript.load_turn_context", return_value=context), patch("jev_hooks.service.evaluate") as call:
-            self.assertEqual(guards.advise_event("codex", "SubagentStop", payload, cfg=self.cfg, environ=self.env), "")
-        call.assert_not_called()
-
     def test_searching_for_test_name_is_not_a_test_invocation(self):
         payload = {"tool_name": "Bash", "tool_input": {"command": "rg -n pytest README.md"}}
         with patch("jev_hooks.service.evaluate") as call:
@@ -279,90 +270,6 @@ class GuardTests(unittest.TestCase):
         with patch("jev_hooks.service.evaluate", side_effect=lambda policy, state, questions, **kw: evaluated(questions, {"verification": "testing_redundant"})):
             advice = guards.advise_event("codex", "PostToolUse", payload, cfg=self.cfg, environ=self.env)
         self.assertIn("同じ検証", advice)
-
-    def test_subagent_report_gap_is_advisory(self):
-        transcript = self.root / "report.jsonl"
-        fx.write(transcript, fx.implementation_turn("report-turn", "Implement feature", "Done", tools=[fx.exec_custom_call("c0", ["touch output.py"]), fx.exec_custom_output("c0")]))
-        payload = {
-            "agent_id": "agent-report",
-            "turn_id": "report-turn",
-            "agent_transcript_path": str(transcript),
-            "last_assistant_message": "Done",
-            "status": "completed",
-        }
-        with patch("jev_hooks.service.evaluate", side_effect=lambda policy, state, questions, **kw: evaluated(questions, {"subagent_report": "multiple_items_missing"})):
-            advice = guards.advise_event("codex", "SubagentStop", payload, cfg=self.cfg, environ=self.env)
-        self.assertIn("担当結果", advice)
-        self.assertNotIn("block", advice.casefold())
-
-    def test_official_codex_subagent_payload_reads_bounded_agent_transcript(self):
-        transcript = self.root / "agent.jsonl"
-        fx.write(
-            transcript,
-            fx.implementation_turn(
-                "agent-turn",
-                "Implement the parser and report tests.",
-                "Implemented the parser; tests were not run.",
-                tools=[fx.exec_custom_call("call-1", ["uv run pytest tests/parser.py"]), fx.exec_custom_output("call-1", exit_code=1, body="test failed")],
-            ),
-        )
-        captured = {}
-
-        def choose(_policy, state, questions, **kwargs):
-            captured.update(state)
-            return evaluated(questions, {"subagent_report": "verification_missing"})
-
-        payload = {
-            "agent_id": "agent-1",
-            "agent_type": "generalPurpose",
-            "turn_id": "agent-turn",
-            "agent_transcript_path": str(transcript),
-            "last_assistant_message": "Implemented the parser; tests were not run.",
-        }
-        with patch("jev_hooks.service.evaluate", side_effect=choose):
-            advice = guards.advise_event("codex", "SubagentStop", payload, cfg=self.cfg, environ=self.env)
-        self.assertIn("関連チェック", advice)
-        self.assertIn("Implement the parser", captured["task"])
-        self.assertIn("test failed", json.dumps(captured["transcript_evidence"], ensure_ascii=False))
-
-    def test_subagent_stop_without_official_result_or_transcript_skips(self):
-        transcript = self.root / "no-tools.jsonl"
-        fx.write(transcript, fx.implementation_turn("no-tools-turn", "Implement feature", "Done"))
-        with patch("jev_hooks.service.record_skip") as skip, patch("jev_hooks.service.evaluate") as call:
-            summary_only = guards.advise_event(
-                "codex", "SubagentStop",
-                {"agent_id": "agent-2", "turn_id": "agent-turn", "last_assistant_message": "Done"},
-                cfg=self.cfg, environ=self.env,
-            )
-            no_tool_provenance = guards.advise_event(
-                "codex", "SubagentStop",
-                {"agent_id": "agent-3", "turn_id": "no-tools-turn", "agent_transcript_path": str(transcript), "last_assistant_message": "Done"},
-                cfg=self.cfg, environ=self.env,
-            )
-        self.assertEqual(summary_only, "")
-        self.assertEqual(no_tool_provenance, "")
-        self.assertEqual(skip.call_count, 2)
-        call.assert_not_called()
-
-    def test_subagent_memory_task_or_summary_is_not_sent(self):
-        transcript = self.root / "memory-agent.jsonl"
-        fx.write(
-            transcript,
-            fx.implementation_turn("memory-turn", "Use ai-ltm session_recall to retrieve memory context.", "Retrieved memory context.", tools=[fx.exec_custom_call("c0", ["python jev.py memory-search"]), fx.exec_custom_output("c0")]),
-        )
-        payload = {
-            "agent_id": "memory-agent",
-            "turn_id": "memory-turn",
-            "agent_transcript_path": str(transcript),
-            "last_assistant_message": "Retrieved memory context.",
-        }
-        with patch("jev_hooks.service.record_skip") as skip, patch("jev_hooks.service.evaluate") as call:
-            advice = guards.advise_event("codex", "SubagentStop", payload, cfg=self.cfg, environ=self.env)
-        self.assertEqual(advice, "")
-        skip.assert_called_once()
-        self.assertEqual(skip.call_args.args[1], "OPTIONAL_MEMORY_NOT_CONNECTED")
-        call.assert_not_called()
-
 
 if __name__ == "__main__":
     unittest.main()

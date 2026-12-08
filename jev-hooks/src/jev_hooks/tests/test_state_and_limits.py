@@ -335,10 +335,10 @@ class SkipGateTests(unittest.TestCase):
         self.assertEqual(h.jev.calls, 1)
         self.assertEqual(o.record["continuations"], 0)
 
-    def test_not_stop_event_and_missing_ids(self) -> None:
+    def test_other_hook_event_and_missing_ids(self) -> None:
         h = self.h
         p = h.payload("s", "t1", "a", active=False)
-        p["hook_event_name"] = "SubagentStop"
+        p["hook_event_name"] = "PreToolUse"
         self.assertEqual(h.run(p).record["reason_code"], "NOT_STOP_EVENT")
         p = h.payload("s", "t1", "a", active=False)
         p["turn_id"] = ""

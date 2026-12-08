@@ -21,7 +21,6 @@
 #   - test-foreign-ssot-guard.sh     : foreign-ssot-guard の project identity と cache 更新の隔離 fixture
 #   - test-audit-skill-agent-layout.py : layout audit の隔離 fixture
 #   - test-dotfiles-autosync.sh      : autosync engine の隔離 Git fixture
-#   - test-devin-deny-guard.sh       : Devin PreToolUse deny guard の照合・fail-open 隔離 fixture
 #   - .agents/skills/ai-ltm/tests/test_vector_search.py          : shared LTM vector search の隔離 fixture
 #   - .agents/skills/ai-ltm/tests/test_vector_search_readonly.py : shared LTM read-only vector search の隔離 fixture
 #   - .agents/skills/ai-ltm/tests/test_sync_memory.py            : shared LTM sync-memory の隔離 fixture
@@ -148,7 +147,6 @@ if [ "$FULL" = "1" ]; then
   run_full_target "test-foreign-ssot-guard.sh (private fixture)" bash "${SCRIPT_DIR}/test-foreign-ssot-guard.sh"
   run_full_target "test-audit-skill-agent-layout.py (private fixture)" env PYTHONDONTWRITEBYTECODE=1 python3 "${SCRIPT_DIR}/test-audit-skill-agent-layout.py"
   run_full_target "test-dotfiles-autosync.sh (private fixture)" bash "${SCRIPT_DIR}/test-dotfiles-autosync.sh"
-  run_full_target "test-devin-deny-guard.sh (private fixture)" bash "${SCRIPT_DIR}/test-devin-deny-guard.sh"
   run_full_target ".agents/skills/ai-ltm/tests/test_vector_search.py" python3 "${SCRIPT_DIR}/../.agents/skills/ai-ltm/tests/test_vector_search.py"
   run_full_target ".agents/skills/ai-ltm/tests/test_vector_search_readonly.py" python3 "${SCRIPT_DIR}/../.agents/skills/ai-ltm/tests/test_vector_search_readonly.py"
   run_full_target ".agents/skills/ai-ltm/tests/test_sync_memory.py" python3 "${SCRIPT_DIR}/../.agents/skills/ai-ltm/tests/test_sync_memory.py"

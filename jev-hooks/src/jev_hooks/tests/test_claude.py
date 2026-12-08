@@ -250,19 +250,6 @@ class ClaudeRuntimeOutputTests(unittest.TestCase):
             self.assertEqual(result, {"hookSpecificOutput": {"hookEventName": event, "additionalContext": "Check the tests."}})
             self.assertEqual(guard.call_args.args[:2], ("claude", event))
 
-    def test_subagent_stop_is_user_visible_system_message(self) -> None:
-        with patch("jev_hooks.runtime.guards.advise_event", return_value="Report the checks."):
-            result = runtime.evaluate_event("claude", {"hook_event_name": "SubagentStop", "agent_id": "a"}, self.env)
-        self.assertEqual(result, {"systemMessage": "Jev助言（ユーザー向け表示）: Report the checks."})
-
-    def test_user_prompt_skill_candidate_uses_claude_roots(self) -> None:
-        selection = {"status": "ok", "selected": [{"name": "research", "path": "/h/.claude/skills/research/SKILL.md", "description": "Research."}]}
-        with patch("jev_hooks.skills.select_skills", return_value=selection) as choose:
-            result = runtime.evaluate_event("claude", {"hook_event_name": "UserPromptSubmit", "prompt": "research this", "cwd": "/w"}, self.env)
-        self.assertEqual(result["hookSpecificOutput"]["hookEventName"], "UserPromptSubmit")
-        self.assertIn("research", result["hookSpecificOutput"]["additionalContext"])
-        self.assertEqual(choose.call_args.kwargs["runtime"], "claude")
-
     def test_stop_and_unknown_events_are_empty(self) -> None:
         with patch("jev_hooks.runtime.guards.advise_event") as guard:
             self.assertEqual(runtime.evaluate_event("claude", {"hook_event_name": "Stop"}, self.env), {})
@@ -297,17 +284,6 @@ class ClaudeGuardTests(unittest.TestCase):
             guards.advise_event("claude", "PreToolUse", payload, cfg=self.cfg, environ=self.env)
         transcript = call.call_args.args[1]["request_context"]["transcript"]
         self.assertEqual(transcript["recent_user_requests"][-1], "now add tests for the parser")
-
-    def test_subagent_stop_uses_handback_report(self) -> None:
-        path = self.root / "agent-agent1.jsonl"
-        path.write_text("\n".join(subagent_transcript()) + "\n")
-        payload = {"session_id": "s", "agent_id": "agent1", "agent_type": "general-purpose",
-                   "agent_transcript_path": str(path), "last_assistant_message": "Handed back.", "stop_hook_active": False}
-        with patch("jev_hooks.service.evaluate", side_effect=lambda policy, state, questions, **kw: evaluated(questions, {})) as call:
-            guards.advise_event("claude", "SubagentStop", payload, cfg=self.cfg, environ=self.env)
-        state = call.call_args.args[1]
-        self.assertEqual(state["summary"], "Two findings: A and B.")
-        self.assertEqual(state["task"], "Review the diff and report findings")
 
 
 if __name__ == "__main__":

@@ -185,7 +185,6 @@ class NativeHookTests(unittest.TestCase):
         state = self.config["hooks"]["state"]
         self.assertEqual(state.pop("fixture"), {"trusted_hash": "existing-state-do-not-change"})
         event_keys = {"Stop": "stop", "PreToolUse": "pre_tool_use", "PostToolUse": "post_tool_use",
-                      "UserPromptSubmit": "user_prompt_submit", "SubagentStop": "subagent_stop",
                       "SessionStart": "session_start"}
         trusted_markers = ("jev-hooks/hook.sh", ".claude/lib/dotfiles-session-sync.sh")
         trusted_handlers = set()

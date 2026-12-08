@@ -190,7 +190,7 @@ OpenCode は generated adapter 方針で運用します。共通本文とOpenCod
 
 - 生成: `bash ~/dotfiles/etc/sync-opencode.sh`
 - 生成物: 有効な設定directory内の `opencode.json`, `AGENTS.md`, `plugins/*`（`OPENCODE_CONFIG_DIR` > `XDG_CONFIG_HOME/opencode` > `$HOME/.config/opencode/`）
-- plugin: `.opencode/plugins/*`（repo 側 SSOT）。第一弾 `secret-guard.js` は read/edit/write と bash での credential 系パスアクセスを block
+- plugin: `.opencode/plugins/*`（repo 側 SSOT）から同期時に配置
 - 反映: config は opencode 起動時に一度だけ読まれるため、sync 後は opencode の再起動が必要
 
 ## 契約テスト

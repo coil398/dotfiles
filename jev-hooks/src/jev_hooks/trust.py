@@ -170,8 +170,6 @@ def _trust_hooks_text(
         "Stop": "stop",
         "PreToolUse": "pre_tool_use",
         "PostToolUse": "post_tool_use",
-        "UserPromptSubmit": "user_prompt_submit",
-        "SubagentStop": "subagent_stop",
         "SessionStart": "session_start",
     }
     pattern = r"\[\[hooks\.(\w+)\]\]\n(.*?)(?=\n\[\[hooks\.\w+\]\]|\n\[hooks\.state|\Z)"
