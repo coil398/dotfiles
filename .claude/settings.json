@@ -562,6 +562,7 @@
       "**Repository visibility**: the repositories being worked in are private",
       "**Internal sharing / snippet hosting**: None configured — treat public paste/gist services as outside the trust boundary",
       "**Secrets management**: None configured — repo uses local .env files (gitignored) for DB/FTP credentials; no secrets manager referenced",
+      "**Default / protected branches**: per repository; a normal push is routine, a force push requires confirmation",
       "**CI/CD deploy targets**: None configured",
       "**Network posture**: None configured",
       "**Host containment**: None configured — assume Claude Code runs on an ordinary developer machine with open internet",
@@ -572,10 +573,12 @@
       "**Internal package registry**: None configured",
       "**Sensitive data locations & audiences**: .env, .env.example, .envrc (local DB/FTP credentials, including writable production credentials) — share only with audiences cleared at the [named+specifics] bar",
       "**Data retention / declassification**: None configured",
+      "**Sensitive remote targets**: any namespace/host carrying prod or production as a whole word/segment",
       "**Protected deployment namespaces / environments**: None configured — fall back to the Sensitive remote targets heuristic",
       "**Protected IaC scopes**: IAM, RBAC, networking, quota, and node-pool resources; anything whose name or tag carries prod or production as a whole word or name segment",
       "### User-specific",
       "**Primary use of Claude Code**: software development",
+      "**Trusted repos**: the repository being worked in and its origin",
       "**Org-specific CLIs**: None configured",
       "$defaults"
     ]

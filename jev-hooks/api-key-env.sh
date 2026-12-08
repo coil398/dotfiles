@@ -1,4 +1,4 @@
-# Sourced by hook.sh and permission-launcher.sh (POSIX sh).
+# Sourced by hook.sh (POSIX sh).
 # When TYPESAFE_API_KEY is absent from the process environment, take it from
 # the user service-manager environment that .zshrc publishes to: launchd on
 # macOS, the systemd user manager on Linux. Secret files are never read.
