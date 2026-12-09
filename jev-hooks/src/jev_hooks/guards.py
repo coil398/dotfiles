@@ -120,20 +120,6 @@ VERIFICATION = _question(
     },
 )
 
-SUBAGENT_REPORT = _question(
-    "Assess the subagent's returned result against its task. Does it report the concrete outcome, checks and their results, "
-    "and remaining work or blockers? Do not request extra work beyond the assigned task.",
-    {
-        "report_complete": "The result states the outcome, relevant verification and results, and remaining work or blockers.",
-        "outcome_missing": "The result does not identify the concrete outcome or changed files when relevant.",
-        "verification_missing": "The result omits relevant checks or their observed results.",
-        "remaining_items_missing": "The result does not say whether work remains or identify blockers.",
-        "multiple_items_missing": "Two or more of the outcome, verification, and remaining items are absent.",
-        "unclear": "The task or returned result is insufficient to judge.",
-    },
-)
-
-
 _ADVICE = {
     "ask_action": {
         "research_first": "質問する前に、利用できるローカル確認やWeb調査で答えを調べてください。",
@@ -159,12 +145,6 @@ _ADVICE = {
         "required_check_missing": "依頼または適用ルールで必要な検証が残っています。関連する確認を実行し、結果を報告してください。",
         "testing_redundant": "既に通った同じ検証を繰り返す根拠が見当たりません。新しい変更や未解決リスクがなければ追加実行を止めてください。",
     },
-    "subagent_report": {
-        "outcome_missing": "担当した結果と、該当する変更ファイルを返してください。",
-        "verification_missing": "実施した関連チェックと、その実測結果を返してください。",
-        "remaining_items_missing": "残作業の有無と、進行を妨げる事項を返してください。",
-        "multiple_items_missing": "担当結果、実施した検証と結果、残作業や進行を妨げる事項を整理して返してください。",
-    },
 }
 
 
@@ -178,13 +158,11 @@ def normalize_event(runtime_name: str, event: Any) -> str:
             "preToolUse": "PreToolUse",
             "postToolUse": "PostToolUse",
             "postToolUseFailure": "PostToolUseFailure",
-            "beforeSubmitPrompt": "UserPromptSubmit",
-            "subagentStop": "SubagentStop",
             "stop": "Stop",
         }.get(value, "")
     if runtime_name in {"grok", "claude"}:
-        return value if value in {"PreToolUse", "PostToolUse", "PostToolUseFailure", "UserPromptSubmit", "SubagentStop", "Stop"} else ""
-    return value if value in {"PreToolUse", "PostToolUse", "UserPromptSubmit", "SubagentStop", "Stop"} else ""
+        return value if value in {"PreToolUse", "PostToolUse", "PostToolUseFailure", "Stop"} else ""
+    return value if value in {"PreToolUse", "PostToolUse", "Stop"} else ""
 
 
 def _payload_value(payload: Mapping[str, Any], *keys: str) -> Any:
@@ -805,74 +783,6 @@ def _post_tool_use(runtime: str, payload: Mapping[str, Any], cfg: Config, enviro
     return _compose_advice(evaluation, questions, cfg) if evaluation else ""
 
 
-def _subagent_stop(runtime: str, payload: Mapping[str, Any], cfg: Config, environ: Optional[Dict[str, str]], event: str) -> str:
-    if not resolve_api_key(environ)[0]:
-        _record_skip("guard_subagent_stop", "NO_API_KEY", cfg=cfg, environ=environ, runtime=runtime, event=event, payload=payload)
-        return ""
-
-    summary = _payload_value(payload, "last_assistant_message", "lastAssistantMessage", "summary", "result", "output", "agent_message", "agentMessage")
-    files = _payload_value(payload, "modified_files", "modifiedFiles", "files_changed", "filesChanged")
-    transcript_path = _payload_value(payload, "agent_transcript_path", "agentTranscriptPath")
-    turn_id = _payload_value(payload, "turn_id", "turnId", "agent_id", "agentId")
-    if not isinstance(transcript_path, str) or not transcript_path or not isinstance(turn_id, str) or not turn_id:
-        _record_skip("guard_subagent_stop", "INSUFFICIENT_CONTEXT", cfg=cfg, environ=environ, runtime=runtime, event=event, payload=payload)
-        return ""
-    try:
-        from .transcript import TranscriptError, load_turn_context
-
-        ctx = load_turn_context(transcript_path, turn_id, cfg.max_transcript_bytes)
-    except (TranscriptError, OSError, ValueError, TypeError):
-        _record_skip("guard_subagent_stop", "INSUFFICIENT_CONTEXT", cfg=cfg, environ=environ, runtime=runtime, event=event, payload=payload)
-        return ""
-
-    if (not ctx.user_messages or not ctx.tool_records or ctx.window_truncated
-            or not ctx.found_turn_start or ctx.parse_errors):
-        _record_skip("guard_subagent_stop", "INSUFFICIENT_CONTEXT", cfg=cfg, environ=environ, runtime=runtime, event=event, payload=payload)
-        return ""
-    task = ctx.user_messages[-1].text
-    if runtime == "claude" and ctx.handback_message:
-        # Claude's last_assistant_message is closing text, not the handed-back report.
-        summary = ctx.handback_message
-    if not summary:
-        summary = ctx.last_assistant_text
-
-    excluded = _excluded_action_reason("SubagentStop report", {"task": task, "summary": summary})
-    if excluded:
-        _record_skip("guard_subagent_stop", excluded, cfg=cfg, environ=environ, runtime=runtime, event=event, payload=payload)
-        return ""
-    for record in ctx.tool_records:
-        excluded = _excluded_action_reason(record.kind, {"summary": record.summary, "failure": record.failure_head})
-        if excluded:
-            _record_skip("guard_subagent_stop", excluded, cfg=cfg, environ=environ, runtime=runtime, event=event, payload=payload)
-            return ""
-
-    transcript_summary: Dict[str, Any] = {
-        "recent_tool_records": [
-            {"kind": _safe_text(record.kind, 60), "summary": _safe_text(record.summary, 180), "ok": record.ok,
-             "failure": _safe_text(record.failure_head, 180) if record.ok is False else ""}
-            for record in ctx.tool_records[-8:]
-        ],
-        "files_changed": [_safe_text(path, 180) for path in ctx.files_changed[:12]],
-        "history_truncated": bool(ctx.window_truncated),
-        "parse_errors": ctx.parse_errors,
-    }
-    if files is None:
-        files = ctx.files_changed
-    state = {
-        "_note": _DATA_NOTE,
-        "task": _safe_text(task, 900),
-        "status": _safe_text(_payload_value(payload, "status", "subagent_status", "subagentStatus"), 80),
-        "summary": _safe_text(summary, 1_200),
-        "modified_files": _safe_json(files, 700),
-        "reported_checks": _safe_text(_payload_value(payload, "checks", "verification", "test_results", "testResults"), 700),
-        "remaining_items": _safe_text(_payload_value(payload, "remaining_work", "remainingWork", "blockers", "blocker"), 700),
-        "transcript_evidence": transcript_summary,
-    }
-    questions = {"subagent_report": SUBAGENT_REPORT}
-    evaluation = _evaluate_questions("guard_subagent_stop", state, questions, cfg=cfg, environ=environ, runtime=runtime, event=event, payload=payload, key_prechecked=True)
-    return _compose_advice(evaluation, questions, cfg) if evaluation else ""
-
-
 def advise_event(
     runtime_name: str,
     event: Any,
@@ -895,8 +805,6 @@ def advise_event(
             return _pre_tool_use(runtime_name, payload, config, environ, normalized)
         if normalized in {"PostToolUse", "PostToolUseFailure"}:
             return _post_tool_use(runtime_name, payload, config, environ, normalized)
-        if normalized == "SubagentStop":
-            return _subagent_stop(runtime_name, payload, config, environ, normalized)
     except Exception:
         return ""
     return ""

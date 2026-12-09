@@ -30,34 +30,14 @@ class RuntimeAdapterTests(unittest.TestCase):
             {"hookSpecificOutput": {"hookEventName": "PreToolUse", "additionalContext": "Research before asking."}},
         )
 
-    def test_codex_user_prompt_returns_only_a_skill_candidate_context(self):
-        selection = {"status": "ok", "selected": [{"name": "research", "path": "/repo/.agents/skills/research/SKILL.md", "description": "Research uncertain topics."}]}
-        with patch("jev_hooks.skills.select_skills", return_value=selection) as choose:
-            result = runtime.evaluate_event("codex", {"hook_event_name": "UserPromptSubmit", "prompt": "research this"}, self.env)
-        self.assertEqual(result["hookSpecificOutput"]["hookEventName"], "UserPromptSubmit")
-        self.assertIn("research", result["hookSpecificOutput"]["additionalContext"])
-        self.assertIn("候補", result["hookSpecificOutput"]["additionalContext"])
-        choose.assert_called_once()
-
-    def test_explicit_skill_invocation_is_not_overridden(self):
-        with patch("jev_hooks.skills.select_skills") as choose:
-            result = runtime.evaluate_event("codex", {"hook_event_name": "UserPromptSubmit", "prompt": "/research this"}, self.env)
-        self.assertEqual(result, {})
-        choose.assert_not_called()
-
     def test_observe_mode_always_emits_empty_object(self):
         observe = {**self.env, "JEV_HOOKS_MODE": "observe"}
         with patch("jev_hooks.runtime.guards.advise_event", return_value="A useful check remains."):
             result = runtime.evaluate_event("codex", {"hook_event_name": "PostToolUse", "tool_name": "exec_command"}, observe)
         self.assertEqual(result, {})
 
-        selection = {"status": "ok", "selected": [{"name": "research", "path": "/repo/research/SKILL.md", "description": "Research uncertain topics."}]}
-        with patch("jev_hooks.skills.select_skills", return_value=selection) as choose:
-            result = runtime.evaluate_event("codex", {"hook_event_name": "UserPromptSubmit", "prompt": "find current docs"}, observe)
-        self.assertEqual(result, {})
-        choose.assert_called_once()
 
-    def test_cursor_posttool_uses_documented_snake_case_context_and_permission_hook_is_absent(self):
+    def test_cursor_posttool_uses_documented_snake_case_context_and_pretool_advice_is_absent(self):
         with patch("jev_hooks.runtime.guards.advise_event", return_value="Check the relevant tests.") as guard:
             result = runtime.evaluate_event("cursor", {"hook_event_name": "postToolUse", "tool_name": "Shell"}, self.env)
             self.assertEqual(result, {"additional_context": "Check the relevant tests."})
@@ -67,17 +47,11 @@ class RuntimeAdapterTests(unittest.TestCase):
         self.assertEqual(denied, {})
         guard.assert_not_called()
 
-    def test_cursor_stop_and_before_prompt_do_not_emit_unsupported_context_fields(self):
+    def test_cursor_stop_and_unknown_event_do_not_emit_context(self):
         with patch("jev_hooks.runtime.guards.advise_event", return_value="Advice") as guard:
             self.assertEqual(runtime.evaluate_event("cursor", {"hook_event_name": "stop"}, self.env), {})
-            self.assertEqual(runtime.evaluate_event("cursor", {"hook_event_name": "beforeSubmitPrompt", "prompt": "hello"}, self.env), {})
+            self.assertEqual(runtime.evaluate_event("cursor", {"hook_event_name": "unknownEvent"}, self.env), {})
         guard.assert_not_called()
-
-    def test_codex_subagent_advice_uses_user_visible_system_message_only(self):
-        with patch("jev_hooks.runtime.guards.advise_event", return_value="Return the verification results."):
-            result = runtime.evaluate_event("codex", {"hook_event_name": "SubagentStop", "last_assistant_message": "Done"}, self.env)
-        self.assertEqual(result, {"systemMessage": "Jev助言（ユーザー向け表示）: Return the verification results."})
-        self.assertNotIn("hookSpecificOutput", result)
 
     def test_grok_runs_advisory_evaluation_but_ignores_stdout_output(self):
         payload = {"hookEventName": "PreToolUse", "sessionId": "session", "toolName": "Edit", "toolInput": {"patch": "diff"}}

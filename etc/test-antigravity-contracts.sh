@@ -4,7 +4,7 @@
 #   bash etc/test-antigravity-contracts.sh
 #
 # ライブドットファイルの生成物を --check で検証し、ルールサマリー、MCPフィルタ、
-# shared permission launcher registration, skills symlink、Antigravity専用pluginを確認する。
+# hooks configuration, skills symlink、Antigravity専用pluginを確認する。
 
 set -euo pipefail
 
@@ -29,7 +29,6 @@ fi
 RULE="${DOT_DIR}/.gemini/GEMINI.md"
 MCP="${DOT_DIR}/.gemini/config/mcp_config.json"
 HOOKS="${DOT_DIR}/.gemini/config/hooks.json"
-SCRIPT="${DOT_DIR}/.gemini/config/scripts/permission-launcher.sh"
 SKILLS="${DOT_DIR}/.gemini/config/skills"
 GLOBAL_INSTRUCTIONS_SRC="${DOT_DIR}/.agents/global-instructions.md"
 
@@ -75,24 +74,11 @@ else
   bad "jq required for MCP assertions"
 fi
 
-# --- D. hooks and shared permission launcher ---
+# --- D. hooks ---
 if [ -f "$HOOKS" ]; then
   ok "hooks.json exists"
 else
   bad "hooks.json missing"
-fi
-
-if [ -f "$SCRIPT" ] && [ -x "$SCRIPT" ]; then
-  ok "permission-launcher.sh executable"
-else
-  bad "permission-launcher.sh missing or not executable"
-fi
-
-# Jev permission policy uses the shared permission launcher.
-if jq -e '.["jev-permission-policy"].enabled == true and .["jev-permission-policy"].PreToolUse[0].hooks[0].command == "bash ~/.gemini/config/scripts/permission-launcher.sh" and .["auto-mode-gate"] == null' "$HOOKS" >/dev/null; then
-  ok "shared permission policy replaces the runtime-specific gate"
-else
-  bad "shared permission policy replaces the runtime-specific gate"
 fi
 
 # --- E. skills symlink ---

@@ -1,4 +1,4 @@
-"""Deployment preserves unrelated hooks; no-key launcher does not start Python."""
+"""Deployment preserves unrelated hooks and does not register permission decisions."""
 import importlib.util
 import json
 import os
@@ -15,21 +15,6 @@ spec.loader.exec_module(installer)
 
 
 class InstallationTests(unittest.TestCase):
-    def test_permission_launcher_fails_closed_without_python(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            bin_dir = Path(tmp) / "bin"
-            bin_dir.mkdir()
-            (bin_dir / "dirname").symlink_to(shutil.which("dirname"))
-            for runtime, key in (("claude", "behavior"), ("codex", "behavior"), ("cursor", "permission"), ("devin", "decision"),
-                                 ("opencode", "effect"), ("antigravity", "decision"), ("grok", "decision")):
-                proc = subprocess.run(["/bin/bash", str(ROOT / "permission-launcher.sh"), runtime],
-                                      input="{}", text=True, capture_output=True,
-                                      env={"PATH": str(bin_dir)}, timeout=5)
-                self.assertEqual(proc.returncode, 0)
-                result = json.loads(proc.stdout)
-                value = result["hookSpecificOutput"]["decision"]["behavior"] if runtime in {"claude", "codex"} else result[key]
-                self.assertEqual(value, "block" if runtime == "devin" else "deny")
-
     def run_hook_with_stubs(self, tmp, runtime="codex", args=(), *, system="Darwin", key=None, launchd_key=None, mode=None):
         root = Path(tmp)
         bin_dir = root / "bin"
@@ -191,25 +176,33 @@ class InstallationTests(unittest.TestCase):
                 "stop": [{"command": "other-stop"},
                          {"command": "sh /old-checkout/jev-hooks/hook.sh cursor"},
                          {"command": "python3 /old-checkout/etc/jev-stop-guard-cursor-hook.py"}],
-                "preToolUse": [{"command": "other-check"}]}}))
+                "preToolUse": [{"command": "other-check"},
+                                {"command": "bash /old-checkout/jev-hooks/permission-" + "launcher.sh cursor"}]}}))
             self.assertTrue(installer.install("cursor", home))
             data = json.loads(dest.read_text())
             self.assertEqual(data["custom"], "keep")
             self.assertEqual(data["hooks"]["stop"][0]["command"], "other-stop")
             self.assertEqual(len(data["hooks"]["stop"]), 2)
             self.assertEqual(data["hooks"]["preToolUse"][0], {"command": "other-check"})
-            self.assertIn("permission-launcher.sh cursor", data["hooks"]["preToolUse"][1]["command"])
+            self.assertEqual(data["hooks"]["preToolUse"], [{"command": "other-check"}])
             self.assertFalse(installer.install("cursor", home))
             self.assertFalse(installer.install("cursor", home, check=True))
 
     def test_grok_has_no_unsupported_stop_continuation(self):
         with tempfile.TemporaryDirectory() as tmp:
             home = Path(tmp)
+            config = home / ".grok/hooks/jev-hooks.json"
+            config.parent.mkdir(parents=True)
+            config.write_text(json.dumps({"hooks": {"PreToolUse": [
+                {"hooks": [{"type": "command", "command": "custom-policy"}]},
+                {"hooks": [{"type": "command", "command": "bash /old/jev-hooks/permission-" + "launcher.sh grok"}]},
+            ]}}))
             installer.install("grok", home)
-            data = json.loads((home / ".grok/hooks/jev-hooks.json").read_text())
+            data = json.loads(config.read_text())
             self.assertEqual(set(data["hooks"]), {"PreToolUse", "PostToolUse", "PostToolUseFailure"})
             self.assertEqual(len(data["hooks"]["PreToolUse"]), 2)
-            self.assertIn("permission-launcher.sh grok", data["hooks"]["PreToolUse"][1]["hooks"][0]["command"])
+            self.assertEqual(data["hooks"]["PreToolUse"][0]["hooks"][0]["command"], "custom-policy")
+            self.assertIn("jev-hooks/hook.sh", data["hooks"]["PreToolUse"][1]["hooks"][0]["command"])
             self.assertFalse(installer.install("grok", home))
 
     def test_mixed_handler_group_keeps_other_handlers(self):

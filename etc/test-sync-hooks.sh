@@ -177,7 +177,7 @@ assert_empty "$test_output"
 
 test_output="$(run_hook \
   "$TEST_ROOT/.claude/lib/sync-opencode-hook.sh" \
-  "$TEST_ROOT/.opencode/plugins/secret-guard.js" success)"
+  "$TEST_ROOT/.opencode/plugins/ai-lint.js" success)"
 assert_hook_json "$test_output"
 test_context="$(printf '%s' "$test_output" | jq -r '.hookSpecificOutput.additionalContext')"
 assert_contains "$test_context" '[opencode-hook] sync completed:'

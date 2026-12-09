@@ -72,8 +72,6 @@ local credential（env・credentials.toml）を一切使わず `authenticate` �
   tool_call failed → end_turn、agent_message_chunk 0 件）
 - `hooks.PreToolUse` の `decision:"block"` + `reason` は reason が
   tool 結果として agent に返り、ターンは継続する（v3000.6.2+、実測）
-- この dotfiles では `etc/devin-deny-guard.py` が deny ルールを先に評価して
-  reason 付き block を返す（`etc/sync-devin.sh` が config.json に登録）
 - bypass mode でも deny は有効（権限緩和 ≠ deny 解除）
 
 ## その他

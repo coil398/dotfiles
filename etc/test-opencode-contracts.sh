@@ -250,8 +250,6 @@ if [ -d "$PLUGIN_SRC_DIR" ]; then
     ok "plugin syntax check skipped (no bun/node)"
   fi
 
-  grep -q 'tool.execute.before' "${TARGET_PLUGINS_DIR}"/*.js 2>/dev/null \
-    && ok "secret-guard hooks tool.execute.before" || bad "secret-guard hooks tool.execute.before"
   grep -q 'tool.execute.after' "${PLUGIN_SRC_DIR}/ai-lint.js" \
     && grep -q 'additional_context' "${PLUGIN_SRC_DIR}/ai-lint.js" \
     && grep -q 'ai-lint-hook.sh' "${PLUGIN_SRC_DIR}/ai-lint.js" \
@@ -291,89 +289,6 @@ NODE
   fi
 else
   ok "no plugin SSOT dir (skip plugin contract)"
-fi
-
-# --- D3. secret-guard runtime contract (import the real SSOT plugin) ---
-if [ -f "${PLUGIN_SRC_DIR}/secret-guard.js" ] && command -v node >/dev/null 2>&1; then
-  if SECRET_GUARD_PLUGIN="${PLUGIN_SRC_DIR}/secret-guard.js" node --no-warnings --input-type=module <<'NODE'
-import { pathToFileURL } from "node:url"
-
-const pluginPath = process.env.SECRET_GUARD_PLUGIN
-if (!pluginPath) throw new Error("SECRET_GUARD_PLUGIN is required")
-const { SecretGuard } = await import(pathToFileURL(pluginPath).href)
-if (typeof SecretGuard !== "function") throw new Error("SecretGuard export is missing")
-
-const hooks = await SecretGuard({ project: {}, client: {}, $: {}, directory: "/tmp", worktree: "/tmp" })
-const before = hooks["tool.execute.before"]
-if (typeof before !== "function") throw new Error("tool.execute.before hook is missing")
-
-let blocked = 0
-let allowed = 0
-
-async function expectBlocked(label, input, output, fragment) {
-  let error
-  try {
-    await before(input, output)
-  } catch (caught) {
-    error = caught
-  }
-  if (!error) throw new Error(`${label}: expected rejection`)
-  const message = String(error)
-  if (!message.includes("[secret-guard] blocked")) {
-    throw new Error(`${label}: rejection does not identify secret-guard`)
-  }
-  if (fragment && !message.includes(fragment)) {
-    throw new Error(`${label}: rejection omitted ${fragment}`)
-  }
-  blocked += 1
-}
-
-async function expectAllowed(label, input, output) {
-  const result = await before(input, output)
-  if (result !== undefined) throw new Error(`${label}: expected undefined result`)
-  allowed += 1
-}
-
-for (const tool of ["read", "edit", "write"]) {
-  await expectBlocked(
-    `${tool} credential path`,
-    { tool },
-    { args: { filePath: "/tmp/project/.env.local" } },
-    "/tmp/project/.env.local",
-  )
-  await expectAllowed(
-    `${tool} normal path`,
-    { tool },
-    { args: { filePath: "/tmp/project/README.md" } },
-  )
-}
-
-for (const [command, token] of [
-  ["cat ~/.ssh/id_rsa", "id_rsa"],
-  ["cat ~/.ssh/id_ed25519", "id_ed25519"],
-  ["cat ~/.ssh/id_ecdsa", "id_ecdsa"],
-  ["cat ~/.zsh_secret", ".zsh_secret"],
-  ["cat ~/.netrc", ".netrc"],
-  ["cat ~/.aws/credentials", ".aws/credentials"],
-  ["cat ./config/auth.json", "auth.json"],
-]) {
-  await expectBlocked("bash high-signal token", { tool: "bash" }, { args: { command } }, token)
-}
-for (const command of ["printf '%s\\n' ok", "git status --short", "find src -type f"]) {
-  await expectAllowed("bash normal command", { tool: "bash" }, { args: { command } })
-}
-
-console.log(`secret-guard runtime assertions: ${blocked} blocked, ${allowed} allowed`)
-NODE
-  then
-    ok "secret-guard blocks credential paths/high-signal bash and allows normal events"
-  else
-    bad "secret-guard blocks credential paths/high-signal bash and allows normal events"
-  fi
-elif [ ! -f "${PLUGIN_SRC_DIR}/secret-guard.js" ]; then
-  bad "secret-guard runtime fixture (SSOT plugin missing)"
-else
-  bad "secret-guard runtime fixture (node is required)"
 fi
 
 # --- E. generated AGENTS.md contract ---
