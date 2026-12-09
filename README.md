@@ -237,6 +237,8 @@ bash ~/dotfiles/etc/sync-mcp.sh
 bash ~/dotfiles/etc/sync-mcp.sh
 ```
 
+`etc/sync-gemini-task-mcp.sh` は `gemini-task-mcp` を配置し、`gemini-web-mcp-cli` を導入します。`claudeCodeOnly` の `gemini-web-mcp` / `gemini-task-realtime` は初回のみ手動で `gemcli login` を実行してください。
+
 ### 他プロジェクトで serena を使いたい
 
 対象リポの実行環境に合わせて `.mcp.json` を作成する。dotfiles にはコピー用の project MCP 設定を置いていない。

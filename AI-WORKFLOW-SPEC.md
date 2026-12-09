@@ -299,6 +299,7 @@ Claude native入口、submoduleのSkill、`.system`、インストール済み�
 - `etc/sync-pstack-runtimes.sh`はCodexとGrok Buildへpstackを各runtime自身のplugin commandで登録する。Codexは`codex plugin marketplace add cursor/plugins`（登録済みなら`marketplace upgrade`）の後に`codex plugin add pstack@cursor-plugins`を実行し、marketplaceが指すClaude Code向けの`harness/pstack/claude-code`ツリーを`pstack:<name>`として読む。Grokは`grok plugin install cursor/plugins#pstack --trust`で入れ、登録済みなら`grok plugin update pstack`を実行する。marketplace・plugin登録はruntimeが持つmachine固有の状態で、`etc/sync-codex.sh`が保存する既存区画に入り、このcheckoutには書かない。`etc/init.sh`、`install.sh`、`etc/cloud-bootstrap.sh`が`sync-pstack.sh`の後に実行し、CLIが無い・失敗した場合も配備を続ける。隔離fixtureは`etc/test-sync-pstack-runtimes.sh`。
 - pstackのSkill名は、2026-11-26時点で自作Skillと同名のものがない。Claude Code・Codex・Grokでは`pstack:`が付く。上流の`docs/harness/claude-code.md`はClaude Code向けのtool対応表で、Codex・Grok向けの対応表は上流にない。Codexではpstackの`Task`などCursor固有名をモデルが読み替える。
 - pstackは`arena`・`interrogate`・`architect`を既定で複数モデルの並列で回し、Skill説明の一覧（59本、説明文で約12KB）が各sessionの文脈に入る。dotfilesは`pstack-models`のruleを配布しない（常時読込のruleを増やさないため）。panelを絞るときは各runtimeで`/setup-pstack`の予算を`small`にするか、panel roleの値を`inherit-parent`にする。
+- `etc/sync-gemini-task-mcp.sh`は`coil398/gemini-task-mcp`を`${XDG_DATA_HOME:-$HOME/.local/share}/dotfiles/gemini-task-mcp`へ配置し、`gemini-web-mcp-cli`を導入する。`etc/init.sh`・`install.sh`が実行し、Claude Code用の`gemini-web-mcp` / `gemini-task-realtime`は`mcp-servers.json`で`claudeCodeOnly`管理する。初回のみ手動で`gemcli login`が必要。
 
 ### 原本と生成物の所有
 

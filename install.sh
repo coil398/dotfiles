@@ -160,6 +160,10 @@ if [ -f "${DOT_DIRECTORY}/etc/sync-pstack-runtimes.sh" ]; then
     log "pstack を Codex / Grok へ登録"
     sh "${DOT_DIRECTORY}/etc/sync-pstack-runtimes.sh" || true
 fi
+if [ -f "${DOT_DIRECTORY}/etc/sync-gemini-task-mcp.sh" ]; then
+    log "gemini-task-mcp を配置"
+    sh "${DOT_DIRECTORY}/etc/sync-gemini-task-mcp.sh" || true
+fi
 
 # ── 9. デフォルトシェルを zsh に変更 ─────────────────────────────────────
 log "デフォルトシェルを zsh に変更"
