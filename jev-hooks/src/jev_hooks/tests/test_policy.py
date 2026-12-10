@@ -82,9 +82,11 @@ class CombineTests(unittest.TestCase):
         self.assertFalse(d.continues)
 
     def test_unclear_options_skip_without_resume(self) -> None:
-        for kw, code in (({"rk": "unclear"}, "REQUEST_UNCLEAR"), ({"rw": "unclear"}, "REMAINING_UNCLEAR"), ({"bl": "unclear"}, "BLOCKER_UNCLEAR")):
+        for kw, code in (({"rk": "unclear"}, "REQUEST_UNCLEAR"), ({"rw": "unclear"}, "REMAINING_UNCLEAR")):
             d = policy.combine(answers(**kw), self.T)
             self.assertEqual((d.verdict, d.reason_code), (policy.SKIPPED, code))
+        d = policy.combine(answers(bl="unclear"), self.T)
+        self.assertEqual((d.verdict, d.reason_code), (policy.CONTINUE_WORK, "OK"))
 
     def test_low_confidence_never_lets_remaining_work_stop(self) -> None:
         for kw in ({"c_rk": 0.5}, {"c_rw": 0.1}, {"c_bl": 0.0}):
@@ -92,9 +94,23 @@ class CombineTests(unittest.TestCase):
             self.assertEqual((d.verdict, d.reason_code), (policy.CONTINUE_WORK, "OK"), kw)
 
     def test_low_confidence_stop_signals_skip(self) -> None:
-        for kw in ({"rw": "complete", "c_rw": 0.5}, {"bl": "needs_user", "c_bl": 0.5}, {"bl": "no_remaining_work", "c_bl": 0.5}):
+        d = policy.combine(answers(rw="complete", c_rw=0.5), self.T)
+        self.assertEqual((d.verdict, d.reason_code), (policy.SKIPPED, "LOW_CONFIDENCE"))
+        for blocker in ("needs_user", "no_remaining_work", "unclear"):
+            kw = {"bl": blocker, "c_bl": 0.5}
             d = policy.combine(answers(**kw), self.T)
-            self.assertEqual((d.verdict, d.reason_code), (policy.SKIPPED, "LOW_CONFIDENCE"), kw)
+            self.assertEqual((d.verdict, d.reason_code), (policy.CONTINUE_WORK, "OK"), kw)
+            d = policy.combine(answers(rw="verification_remaining", **kw), self.T)
+            self.assertEqual((d.verdict, d.reason_code), (policy.CONTINUE_VERIFY, "OK"), kw)
+
+    def test_reported_example_with_low_confidence_blocker_continues(self) -> None:
+        example = {
+            **answers(c_rk=0.47, rw="work_remaining", c_rw=0.44, bl="needs_user", c_bl=0.21),
+            "offered_action": ans("asks_to_run_proposed", 0.40, "offered_action"),
+            "gave_up": ans("no_giveup", 0.44, "gave_up"),
+        }
+        d = policy.combine(example, self.T)
+        self.assertEqual((d.verdict, d.reason_code), (policy.CONTINUE_WORK, "OK"))
 
     def test_wrong_language_rewrites_when_stop_is_allowed(self) -> None:
         lang = {"reply_language": ans("wrong_language", 0.9, "reply_language")}
@@ -182,7 +198,7 @@ class BuildStateTests(unittest.TestCase):
             self.assertNotIn(omitted, blob)
         self.assertEqual(state["auto_continuation"]["count_this_turn"], 1)
         self.assertIn("_note", state)
-        self.assertLess(len(json.dumps(state, ensure_ascii=False)), 3_000)
+        self.assertLess(len(json.dumps(state, ensure_ascii=False)), 4_500)
 
     def test_compacted_assistant_context_is_labeled_bounded_and_not_the_current_final(self) -> None:
         ctx = self.make_ctx()
@@ -208,12 +224,22 @@ class BuildStateTests(unittest.TestCase):
             {"_note", "conversation", "execution_records_current_turn", "auto_continuation", "history_notes"},
         )
         note = next(item for item in state["history_notes"] if item.startswith("Compacted assistant context"))
-        self.assertLessEqual(len(note), policy.FINAL_MESSAGE_CHARS)
+        self.assertLessEqual(len(note), policy.COMPACTED_CONTEXT_CHARS)
         self.assertIn("assistant_messages_incomplete=true", note)
         self.assertIn("not the current final message or task-completion evidence", note)
         self.assertIn("[commentary; message_complete=true]", note)
         self.assertNotIn(fake_token, note)
         self.assertIn("[REDACTED]", note)
+
+    def test_middle_of_long_final_message_is_retained(self) -> None:
+        ctx = self.make_ctx()
+        marker = "unfinished work marker"
+        final_message = "a" * 995 + marker + "b" * 500
+
+        state = policy.build_state(ctx, final_message, 0)
+
+        self.assertLess(len(final_message), 2000)
+        self.assertIn(marker, state["conversation"]["agent_final_message"])
 
     def test_history_notes(self) -> None:
         ctx = self.make_ctx()

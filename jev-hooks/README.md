@@ -10,7 +10,7 @@ Python 3.11以上が必要です。API URLはHTTPSを使い、HTTPはloopbackア
 
 `python3 jev-hooks/jev.py doctor`はdoctor自身のプロセス環境を表示します。Codex hookと同じキー取得経路を確認する場合は、リポジトリrootから`sh jev-hooks/hook.sh codex --doctor`を実行してください。`JEV_HOOKS_MODE=off`ならlaunchd参照前に終了します。JSON configの`mode: off`はPythonがconfigを読み込んだ後にAPI呼出しと状態書込を抑止します。この場合、キー解決のためlaunchd環境を参照します。launchd公開はzsh初期化時に行われるため、zshを起動していない場合は手動で`launchctl setenv TYPESAFE_API_KEY "$TYPESAFE_API_KEY"`を実行します。解除は`launchctl unsetenv TYPESAFE_API_KEY`です。直接起動する`ai-ltm`処理はプロセス環境だけを使います。
 
-API失敗、未知のイベント、履歴不足では元の操作を続行します。Stopでは、完了・ユーザー確認待ちの判定だけが閾値以上のconfidenceを要し、作業残の判定は低confidenceでも継続します。同じ1回の判定で返答言語も問い、停止を許す場面でユーザーと異なる言語の説明文だったときは、日本語での書き直しを促して継続します。`off`も無操作です。`observe`は判定と利用量を記録し、助言や継続を返しません。
+API失敗、未知のイベント、履歴不足では元の操作を続行します。Stopでは、完了判定と、作業が残っている場合のユーザー待ち・作業なしの判定に閾値以上のconfidenceを要します。同じ1回の判定で返答言語も問い、停止を許す場面でユーザーと異なる言語の説明文だったときは、日本語での書き直しを促して継続します。`off`も無操作です。`observe`は判定と利用量を記録し、助言や継続を返しません。
 
 ## コマンド
 
@@ -82,7 +82,7 @@ Claude CodeのStopは入力の`prompt_id`を依頼単位として継続回数を
 
 ## 送信内容
 
-- 完了判定: 直近最大8件の依頼（各100文字）、最後の返答（600文字）、ツールの種別・成否ごとの件数、変更ファイル数を送ります。Codex compactionに現turnの `turn_id` と一致するassistant contextがあれば、`history_notes` にphaseとmessage-complete状態を付けて合計600文字まで含めます。これは不完全なcontext情報であり、現在の最後の返答やtask完了の証拠として扱いません。ツールのコマンド・出力・失敗本文、変更パス、作業ディレクトリは送信しません。
+- 完了判定: 直近最大8件の依頼（各100文字）、最後の返答（2000文字）、ツールの種別・成否ごとの件数、変更ファイル数を送ります。Codex compactionに現turnの `turn_id` と一致するassistant contextがあれば、`history_notes` にphaseとmessage-complete状態を付けて合計600文字まで含めます。これは不完全なcontext情報であり、現在の最後の返答やtask完了の証拠として扱いません。ツールのコマンド・出力・失敗本文、変更パス、作業ディレクトリは送信しません。
 - 新判定: 対象イベントのツール引数/結果の短い抜粋、依頼の抜粋、直近失敗の要約。readだけではAPIを呼びません。
 
 機密キー名や典型的な秘密値を除去し、入力サイズを制限します。除去は最善努力で、未知の秘密形式すべてを保証するものではありません。モデルはデータからのみ選択し、hookへの命令として取り扱いません。

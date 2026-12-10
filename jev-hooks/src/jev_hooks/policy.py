@@ -32,7 +32,8 @@ VERDICTS = (CONTINUE_WORK, CONTINUE_VERIFY, CONTINUE_CHECK, CONTINUE_OFFERED, CO
 
 # Size bounds for the state sent to Jev (characters, after redaction).
 USER_MESSAGE_CHARS = 100
-FINAL_MESSAGE_CHARS = 600
+FINAL_MESSAGE_CHARS = 2000
+COMPACTED_CONTEXT_CHARS = 600
 MAX_USER_MESSAGES = 8
 # Continuations for giving up early, per request, inside the overall limit.
 MAX_RETRY_CONTINUATIONS = 2
@@ -362,7 +363,7 @@ def build_state(ctx: TurnContext, last_assistant_message: Optional[str], continu
             "Compacted assistant context only; it is not the current final message or task-completion evidence. "
             f"assistant_messages_incomplete={incomplete}.\n" + "\n".join(retained)
         )
-        notes.append(scrub(context_note, FINAL_MESSAGE_CHARS))
+        notes.append(scrub(context_note, COMPACTED_CONTEXT_CHARS))
     final_text = last_assistant_message if last_assistant_message is not None else (ctx.last_assistant_text or "")
     return {
         "_note": DATA_NOTE,
@@ -462,18 +463,14 @@ def _combine_work(answers: Mapping[str, ChoiceAnswer], threshold: float) -> Deci
     if rw.choice == "unclear":
         return Decision(SKIPPED, "REMAINING_UNCLEAR")
 
-    if bl.choice == "needs_user":
-        if not confident(bl):
-            return Decision(SKIPPED, "LOW_CONFIDENCE", f"blocker={bl.confidence:.2f}")
-        return Decision(NEEDS_USER, "NEEDS_USER")
-    if bl.choice == "no_remaining_work":
-        # Conflicts with remaining_work; resolve conservatively.
-        if not confident(bl):
-            return Decision(SKIPPED, "LOW_CONFIDENCE", f"blocker={bl.confidence:.2f}")
-        return Decision(ALLOW_STOP, "COMPLETE_PER_BLOCKER")
-    if bl.choice == "unclear":
-        return Decision(SKIPPED, "BLOCKER_UNCLEAR")
-
     if rw.choice == "work_remaining":
+        if bl.choice == "needs_user" and confident(bl):
+            return Decision(NEEDS_USER, "NEEDS_USER")
+        if bl.choice == "no_remaining_work" and confident(bl):
+            return Decision(ALLOW_STOP, "COMPLETE_PER_BLOCKER")
         return Decision(CONTINUE_WORK, "OK")
+    if bl.choice == "needs_user" and confident(bl):
+        return Decision(NEEDS_USER, "NEEDS_USER")
+    if bl.choice == "no_remaining_work" and confident(bl):
+        return Decision(ALLOW_STOP, "COMPLETE_PER_BLOCKER")
     return Decision(CONTINUE_VERIFY, "OK")
