@@ -6,6 +6,12 @@ This supplement is loaded only by Codex through the generated
 
 ## Task Execution And Autonomy
 
+When the user requests execution without approval prompts, apply that constraint
+across resumes and delegated work. Use the effective permissions of each session.
+Do not request escalation or start an operation known to require interactive
+approval. If a step requires approval, continue independent authorized work and
+report the blocked step without opening a prompt.
+
 When `CODEX_DELEGATED_BY_RUNNER=1` is present in the environment, the runner
 owns the outer coordination and this Codex process is its assigned implementer.
 Complete the assigned task directly without applying root-agent delegation
