@@ -291,15 +291,6 @@
       "Bash(git push * master --force-with-lease*)",
       "Bash(git push * +master*)"
     ],
-    "ask": [
-      "Bash(find * -exec*)",
-      "Bash(find * -ok*)",
-      "Bash(fd * -x*)",
-      "Bash(fd * -X*)",
-      "Bash(fd * --exec*)",
-      "Bash(rg * --pre*)",
-      "Bash(rg --pre*)"
-    ],
     "defaultMode": "auto",
     "additionalDirectories": [
       "~/.claude/projects",
