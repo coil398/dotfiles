@@ -99,7 +99,9 @@ Claude CodeのStopは入力の`prompt_id`を依頼単位として継続回数を
 
 ## 配備
 
-Claude Codeは`.claude/settings.json`のStop・PreToolUse・PostToolUse・PostToolUseFailureから`.claude/lib/jev-hook.sh`を呼び、同スクリプトが`sh <dotfiles>/jev-hooks/hook.sh claude`へ渡します。
+Claude Codeは`.claude/settings.json`のStop・PreToolUse・PostToolUse・PostToolUseFailure・PermissionRequestから`.claude/lib/jev-hook.sh`を呼び、同スクリプトが`sh <dotfiles>/jev-hooks/hook.sh claude`へ渡します。
+
+Claude CodeのPermissionRequest（matcher `Bash`）は、複合コマンド（`;`・`&`・`|`・改行で2セグメント以上、または`$(`・バッククォート・`<<`を含む）を承認ダイアログなしで拒否し、1コマンドずつ分解して実行し直すようモデルへ命じます。単発コマンドと他のツールは通常どおりダイアログを出します。判定はローカルで行い、API呼出しはありません。`off`と`observe`では何も返しません。
 
 ```sh
 bash etc/sync-codex.sh

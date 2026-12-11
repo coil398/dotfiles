@@ -30,6 +30,25 @@ class RuntimeAdapterTests(unittest.TestCase):
             {"hookSpecificOutput": {"hookEventName": "PreToolUse", "additionalContext": "Research before asking."}},
         )
 
+    def _permission(self, command, tool_name="Bash", env=None):
+        payload = {"hook_event_name": "PermissionRequest", "tool_name": tool_name, "tool_input": {"command": command}}
+        return runtime.evaluate_event("claude", payload, env or self.env)
+
+    def test_permission_request_denies_compound_bash_with_split_instruction(self):
+        for command in ("cd a && ls", "for f in *; do echo $f; done", "echo $(date)", "cat <<EOF\nx\nEOF"):
+            result = self._permission(command)
+            decision = result["hookSpecificOutput"]["decision"]
+            self.assertEqual(result["hookSpecificOutput"]["hookEventName"], "PermissionRequest", command)
+            self.assertEqual(decision["behavior"], "deny", command)
+            self.assertIn("分解", decision["message"])
+
+    def test_permission_request_leaves_single_commands_other_tools_and_off_mode_alone(self):
+        self.assertEqual(self._permission("ls -la"), {})
+        self.assertEqual(self._permission("ls 2>/dev/null"), {})
+        self.assertEqual(self._permission("cd a && ls", tool_name="Write"), {})
+        self.assertEqual(self._permission("cd a && ls", env={**self.env, "JEV_HOOKS_MODE": "off"}), {})
+        self.assertEqual(self._permission("cd a && ls", env={**self.env, "JEV_HOOKS_MODE": "observe"}), {})
+
     def test_observe_mode_always_emits_empty_object(self):
         observe = {**self.env, "JEV_HOOKS_MODE": "observe"}
         with patch("jev_hooks.runtime.guards.advise_event", return_value="A useful check remains."):

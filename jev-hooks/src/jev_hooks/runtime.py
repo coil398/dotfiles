@@ -11,12 +11,38 @@ from .config import Config, load_config
 
 _KNOWN_RUNTIMES = {"claude", "codex", "cursor", "grok"}
 _MAX_OUTPUT_CONTEXT_CHARS = 1_600
+_SPLIT_COMMAND_MESSAGE = (
+    "このコマンドは複合コマンド（&&・;・|・ループ・改行・$()・ヒアドキュメントのいずれか）のため承認が必要になる。"
+    "承認を求めずに、1 コマンドずつ別々の Bash 呼び出しに分解して実行し直すこと。"
+    "ファイルの読み取りは Read、検索は Grep を使うこと。"
+)
 
 
 def _event(runtime_name: str, payload: Mapping[str, Any]) -> Any:
     if runtime_name == "grok":
         return payload.get("hookEventName")
     return payload.get("hook_event_name") or payload.get("hookEventName")
+
+
+def _permission_request_output(payload: Mapping[str, Any]) -> Dict[str, Any]:
+    """Deny a compound Bash command before the approval dialog and tell the model to split it."""
+    if guards._tool_name(payload) != "Bash":
+        return {}
+    tool_input = guards._tool_input(payload)
+    command = guards._payload_value(tool_input, "command") if isinstance(tool_input, Mapping) else None
+    if not isinstance(command, str):
+        return {}
+    compound = len(guards._command_segments(tool_input)) >= 2 or any(
+        marker in command for marker in ("$(", "`", "<<")
+    )
+    if not compound:
+        return {}
+    return {
+        "hookSpecificOutput": {
+            "hookEventName": "PermissionRequest",
+            "decision": {"behavior": "deny", "message": _SPLIT_COMMAND_MESSAGE},
+        }
+    }
 
 
 def _hook_specific_output(event: str, context: str) -> Dict[str, Any]:
@@ -34,6 +60,8 @@ def evaluate_event(runtime_name: str, payload: Mapping[str, Any], environ: Optio
         if cfg.mode == "off":
             return {}
         raw_event = _event(runtime_name, payload)
+        if runtime_name == "claude" and raw_event == "PermissionRequest":
+            return {} if cfg.mode == "observe" else _permission_request_output(payload)
         event = guards.normalize_event(runtime_name, raw_event)
         if not event or event == "Stop":
             # The established Stop adapters own their existing behavior.
