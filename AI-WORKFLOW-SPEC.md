@@ -437,6 +437,8 @@ nonzero and does not report the deployment as complete.
 
 Codex receives tool feedback through supported additional context events. Cursor receives post-tool feedback and bounded Stop continuations. Grok hooks observe supported tool events; passive hook output is not treated as model context. Devin retains its bounded Stop adapter. Ordinary tool checks are advisory and do not rewrite tool input.
 
+Antigravity registers `jev-permission-policy` under `PreToolUse` in `.gemini/config/hooks.json`. It calls the shared policy in `jev-hooks/src/jev_hooks/permission_hook.py` alongside the separate `jev-stop-guard` group. The shared permission adapters are available for other runtimes. Antigravity returns `allow` for approved calls, `deny` for hard refusals, and `ask` to use the runtime's approval flow when approval is unavailable.
+
 Jev request metadata and estimated USD are recorded once per request in `usage.sqlite3`. Unknown usage or model pricing remains unknown. Reports contain no conversation or secret values. ai-ltm recall delivers bounded candidate content to the main agent; optional Jev annotations describe relevance and conflicts without removing or reordering candidates. The main agent chooses which memories to apply. Record classification advises the caller without saving or deleting data.
 
 設定・利用量・推定費用の詳細は[jev-hooks/README.md](jev-hooks/README.md)。

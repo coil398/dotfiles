@@ -443,7 +443,7 @@ def _transcript_context(payload: Mapping[str, Any], cfg: Config, runtime: str) -
         if runtime == "antigravity":
             from .transcript import load_antigravity_context
 
-            ctx = load_antigravity_context(transcript_path, cfg.max_transcript_bytes, max_user_messages=6)
+            ctx = load_antigravity_context(os.path.expanduser(transcript_path), cfg.max_transcript_bytes, max_user_messages=6)
         elif runtime == "cursor":
             from .transcript import parse_cursor_lines, read_tail_lines
 

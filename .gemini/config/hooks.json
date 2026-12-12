@@ -1,1 +1,25 @@
-{}
+{
+  "jev-stop-guard": {
+    "Stop": [
+      {
+        "type": "command",
+        "command": "bash ~/.gemini/config/scripts/jev-hook.sh",
+        "timeout": 10
+      }
+    ]
+  },
+  "jev-permission-policy": {
+    "PreToolUse": [
+      {
+        "matcher": "",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash ~/.gemini/config/scripts/permission-launcher.sh",
+            "timeout": 20
+          }
+        ]
+      }
+    ]
+  }
+}

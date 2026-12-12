@@ -1,4 +1,4 @@
-"""``--doctor``: show effective configuration, key presence, state and Codex registration."""
+"""``--doctor``: show effective configuration, key presence, state and hook registration."""
 
 from __future__ import annotations
 
@@ -58,6 +58,36 @@ def _path_registration(lines: List[str], label: str, path: Path, needle: str) ->
         lines.append(f"{label}: NOT registered ({path})")
 
 
+def _antigravity_registration(lines: List[str]) -> None:
+    path = Path.home() / ".gemini/config/hooks.json"
+    try:
+        config = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        config = {}
+    if not isinstance(config, dict):
+        config = {}
+    for group_name, event, script in (
+        ("jev-stop-guard", "Stop", "hook.sh"),
+        ("jev-permission-policy", "PreToolUse", "permission-launcher.sh"),
+    ):
+        group = config.get(group_name)
+        entries = group.get(event) if isinstance(group, dict) and group.get("enabled") is not False else None
+        handlers = entries if isinstance(entries, list) else []
+        if event == "PreToolUse":
+            handlers = [
+                handler
+                for entry in handlers if isinstance(entry, dict) and isinstance(entry.get("hooks"), list)
+                for handler in entry["hooks"]
+            ]
+        registered = any(
+            isinstance(handler, dict) and handler.get("type", "command") == "command"
+            and isinstance(handler.get("command"), str) and script in handler["command"]
+            for handler in handlers
+        )
+        status = "registered" if registered else "NOT registered"
+        lines.append(f"antigravity {event:<5}: {status} ({path})")
+
+
 def doctor(out: Any) -> int:
     cfg = load_config()
     key, source = resolve_api_key()
@@ -81,6 +111,7 @@ def doctor(out: Any) -> int:
     _codex_registration(lines)
     _path_registration(lines, "cursor stop hook ", Path.home() / ".cursor/hooks.json", "hook.sh")
     _path_registration(lines, "devin Stop hook  ", Path.home() / ".config/devin/config.json", "hook.sh")
+    _antigravity_registration(lines)
     lines.append(f"usage database    : {state_dir / 'usage.sqlite3'}")
     _path_registration(lines, "grok tool hooks  ", Path.home() / ".grok/hooks/jev-hooks.json", "hook.sh")
     cwd = normalize_cwd()

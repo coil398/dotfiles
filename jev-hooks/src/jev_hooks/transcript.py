@@ -1,7 +1,7 @@
 """Bounded reader for Codex rollout transcripts (``transcript_path`` of Stop).
 
-Cursor agent transcripts and Claude Code transcripts are detected by shape and
-parsed by ``parse_cursor_lines`` / ``parse_claude_lines``.
+Cursor, Claude Code and Antigravity transcripts are detected by shape and
+parsed by their respective adapters.
 
 The normal path reads only the tail of the file (``max_bytes``). If that window
 is truncated before the current turn marker or the latest user-history boundary,
@@ -30,10 +30,12 @@ text is ``<hook_prompt hook_run_id="...">...</hook_prompt>``.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import subprocess
 import re
+from collections import deque
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
@@ -926,6 +928,22 @@ def parse_lines(lines: List[str], turn_id: str, max_user_messages: int = 4) -> T
 
 _CLAUDE_REQUEST_SCAN_MAX_LINES = 20_000
 _ANTIGRAVITY_USER_REQUEST_RE = re.compile(r"<USER_REQUEST>\s*(.*?)\s*</USER_REQUEST>", re.S)
+_ANTIGRAVITY_STEP_TYPES = ("USER_INPUT", "PLANNER_RESPONSE", "GENERIC", "SYSTEM_MESSAGE", "CHECKPOINT")
+
+
+def _looks_like_antigravity(lines: List[str]) -> bool:
+    for line in lines:
+        try:
+            obj = json.loads(line)
+        except ValueError:
+            continue
+        if not isinstance(obj, dict):
+            continue
+        if "payload" in obj:
+            return False
+        if type(obj.get("step_index")) is int and obj.get("type") in _ANTIGRAVITY_STEP_TYPES:
+            return True
+    return False
 
 
 def _antigravity_user_text(obj: Dict[str, Any]) -> Optional[str]:
@@ -945,26 +963,137 @@ def _antigravity_user_text(obj: Dict[str, Any]) -> Optional[str]:
     return cleaned if kind == "user" and cleaned else None
 
 
-def parse_antigravity_lines(lines: List[str], max_user_messages: int = 6) -> TurnContext:
-    """Antigravity transcript JSONL: ``{"type":"USER_INPUT","source":"USER_EXPLICIT","content":...}``."""
-    ctx = TurnContext(turn_id="", found_turn_start=False)
-    users: List[UserMessage] = []
-    parse_errors = 0
-    for line in lines:
+def antigravity_input_id(text: str) -> str:
+    return f"input:{hashlib.sha256(text.encode('utf-8', errors='replace')).hexdigest()[:16]}"
+
+
+def _antigravity_request_id(obj: Dict[str, Any], text: str) -> str:
+    step = obj.get("step_index")
+    if type(step) is int:
+        return f"step:{step}"
+    return antigravity_input_id(text)
+
+
+def antigravity_turn_id(path: Optional[str], max_bytes: int) -> str:
+    """Identify the current turn by its most recent explicit user request."""
+    if not path:
+        return ""
+    p = Path(path)
+    try:
+        lines, truncated = read_tail_lines(p, max_bytes)
+        for line in reversed(lines):
+            try:
+                obj = json.loads(line)
+            except ValueError:
+                continue
+            if isinstance(obj, dict) and (body := _antigravity_user_text(obj)):
+                return _antigravity_request_id(obj, body)
+        if truncated:
+            requests = _antigravity_recent_user_lines(p, 1)
+            if requests:
+                obj = json.loads(requests[-1])
+                if body := _antigravity_user_text(obj):
+                    return _antigravity_request_id(obj, body)
+    except OSError:
+        return ""
+    return ""
+
+
+def _antigravity_tool_record(call: Dict[str, Any]) -> ToolRecord:
+    name = str(call.get("name") or "tool")
+    args = call.get("args")
+    args = args if isinstance(args, dict) else {}
+    if name == "run_command":
+        command = args.get("CommandLine")
+        if not isinstance(command, str):
+            command = _shell_summary_from_args(args)
+        return ToolRecord(kind="shell", summary=command or name)
+    if name in ("edit_file", "write_file"):
+        path = args.get("Path")
+        files = [path] if isinstance(path, str) and path else []
+        return ToolRecord(kind="patch", summary=f"{name}: {path}" if files else name, files=files)
+    return ToolRecord(kind="tool", summary=name)
+
+
+def parse_antigravity_lines(
+    lines: List[str], max_user_messages: int = 6, *, turn_id: str = "",
+) -> TurnContext:
+    """Read explicit requests and infer tool results from consecutive model steps."""
+    ctx = TurnContext(turn_id=turn_id, total_lines=len(lines))
+    steps: List[Optional[Dict[str, Any]]] = []
+    users: Dict[int, str] = {}
+    matching_start = None
+    for idx, line in enumerate(lines):
         try:
             obj = json.loads(line)
         except ValueError:
-            parse_errors += 1
-            continue
+            obj = None
         if not isinstance(obj, dict):
-            parse_errors += 1
+            steps.append(None)
+            ctx.parse_errors += 1
             continue
-        text = _antigravity_user_text(obj)
-        if text and (not users or users[-1].text != text):
-            users.append(UserMessage(text=text, in_current_turn=True))
-    ctx.user_messages = users[-max_user_messages:]
-    ctx.parse_errors = parse_errors
-    ctx.total_lines = len(lines)
+        steps.append(obj)
+        if body := _antigravity_user_text(obj):
+            users[idx] = body
+            if turn_id and _antigravity_request_id(obj, body) == turn_id:
+                matching_start = idx
+
+    start = matching_start if matching_start is not None else next(reversed(users), None)
+    ctx.found_turn_start = start is not None
+    start = start if start is not None else 0
+    ctx.user_messages = [
+        UserMessage(text=body, in_current_turn=idx >= start)
+        for idx, body in list(users.items())[-max_user_messages:]
+    ]
+    pending: deque[ToolRecord] = deque()
+    files: Dict[str, None] = {}
+    last_assistant = -1
+    last_continuation = 0
+    for idx, obj in enumerate(steps):
+        if obj is None:
+            pending.clear()
+            continue
+        kind = obj.get("type")
+        if kind == "CHECKPOINT":
+            ctx.compaction_seen = True
+        if idx < start:
+            continue
+        content = obj.get("content")
+        body = content.strip() if isinstance(content, str) else ""
+        if kind == "GENERIC" and obj.get("source") == "MODEL":
+            if pending:
+                rec = pending.popleft()
+                exit_code = obj.get("exit_code")
+                if body.lower().startswith(("encountered error", "error", "script failed", '{"error"')):
+                    rec.ok = False
+                elif type(exit_code) is int:
+                    rec.ok = exit_code == 0
+                if rec.ok is False:
+                    rec.failure_head = body[:200]
+            continue
+        pending.clear()
+        if kind == "PLANNER_RESPONSE":
+            if body:
+                ctx.last_assistant_text = body
+                ctx.assistant_messages_in_turn += 1
+                last_assistant = idx
+            calls = obj.get("tool_calls")
+            if isinstance(calls, list):
+                for call in calls:
+                    if isinstance(call, dict):
+                        rec = _antigravity_tool_record(call)
+                        pending.append(rec)
+                        ctx.tool_records.append(rec)
+                        for path in rec.files:
+                            files[path] = None
+        elif kind == "SYSTEM_MESSAGE" and "[jev-stop-guard]" in body:
+            ctx.hook_prompts_in_turn += 1
+            last_continuation = len(ctx.tool_records)
+    ctx.files_changed = list(files)
+    if ctx.hook_prompts_in_turn:
+        for rec in ctx.tool_records[last_continuation:]:
+            rec.after_last_continuation = True
+    ctx.user_message_after_last_assistant = last_assistant >= 0 and next(reversed(users), -1) > last_assistant
     return ctx
 
 
@@ -982,6 +1111,23 @@ def _antigravity_recent_user_lines(path: Path, max_user_messages: int) -> List[s
     return list(reversed(found))
 
 
+def _load_antigravity_tail(
+    path: Path, lines: List[str], truncated: bool, max_user_messages: int, *, turn_id: str = "",
+) -> TurnContext:
+    ctx = parse_antigravity_lines(lines, max_user_messages, turn_id=turn_id)
+    if truncated and (not ctx.found_turn_start or len(ctx.user_messages) < max_user_messages):
+        try:
+            requests = _antigravity_recent_user_lines(path, max_user_messages)
+        except OSError as exc:
+            raise TranscriptError(f"transcript unreadable: {exc.__class__.__name__}") from exc
+        tail_lines = set(lines)
+        earlier = [line for line in requests if line not in tail_lines]
+        if earlier:
+            ctx = parse_antigravity_lines(earlier + lines, max_user_messages, turn_id=turn_id)
+    ctx.window_truncated = truncated
+    return ctx
+
+
 def load_antigravity_context(path: Optional[str], max_bytes: int, max_user_messages: int = 6) -> TurnContext:
     if not path:
         raise TranscriptError("transcript_path missing")
@@ -990,16 +1136,7 @@ def load_antigravity_context(path: Optional[str], max_bytes: int, max_user_messa
         lines, truncated = read_tail_lines(p, max_bytes)
     except OSError as exc:
         raise TranscriptError(f"transcript unreadable: {exc.__class__.__name__}") from exc
-    ctx = parse_antigravity_lines(lines, max_user_messages)
-    if truncated and len(ctx.user_messages) < max_user_messages:
-        try:
-            requests = _antigravity_recent_user_lines(p, max_user_messages)
-        except OSError as exc:
-            raise TranscriptError(f"transcript unreadable: {exc.__class__.__name__}") from exc
-        if requests:
-            ctx = parse_antigravity_lines(requests, max_user_messages)
-    ctx.window_truncated = truncated
-    return ctx
+    return _load_antigravity_tail(p, lines, truncated, max_user_messages)
 
 
 def _claude_recent_request_lines(path: Path, max_user_messages: int) -> List[str]:
@@ -1036,6 +1173,8 @@ def load_turn_context(path: Optional[str], turn_id: str, max_bytes: int, max_use
             break
     if sniff is not None and "role" in sniff and "message" in sniff and "type" not in sniff:
         ctx = parse_cursor_lines(lines, turn_id, max_user_messages)
+    elif _looks_like_antigravity(lines):
+        return _load_antigravity_tail(p, lines, truncated, max_user_messages, turn_id=turn_id)
     elif _looks_like_claude(lines):
         ctx = parse_claude_lines(lines, turn_id, max_user_messages)
         if truncated and not ctx.user_messages:

@@ -9,7 +9,10 @@ import shlex
 import tempfile
 
 
-_OWNED_MARKERS = ("jev-hooks/hook.sh", "jev-hooks/permission-adapter.py", "jev-hooks/permission-launcher.sh", "jev-stop-guard", "jev_stop_guard")
+_OWNED_MARKERS = (
+    "jev-hooks/hook.sh", "jev-hooks/permission-adapter.py", "jev-hooks/permission-launcher.sh",
+    "jev-stop-guard", "jev_stop_guard", ".gemini/config/scripts/jev-hook.sh",
+)
 
 
 def owned(entry: object) -> bool:
@@ -44,42 +47,68 @@ def install(runtime: str, home: Path, check: bool = False, uninstall: bool = Fal
         path = home / ".grok/hooks/jev-hooks.json"
         additions = {event: [{"hooks": [{"type": "command", "command": command, "timeout": 10}]}]
                      for event in ("PreToolUse", "PostToolUse", "PostToolUseFailure")}
+    elif runtime == "antigravity":
+        path = home / ".gemini/config/hooks.json"
+        script = Path(".gemini/config/scripts/jev-hook.sh")
+        if (home / script).is_file() or (root.parent / script).is_file():
+            command = f"bash ~/{script.as_posix()}"
+        permission_script = Path(".gemini/config/scripts/permission-launcher.sh")
+        if (home / permission_script).is_file():
+            permission_command = f"bash ~/{permission_script.as_posix()}"
+        else:
+            permission_command = f"bash {shlex.quote(str(root / 'permission-launcher.sh'))} antigravity"
+        additions = {
+            "jev-stop-guard": {"Stop": [{"type": "command", "command": command, "timeout": 10}]},
+            "jev-permission-policy": {"PreToolUse": [{
+                "matcher": "",
+                "hooks": [{"type": "command", "command": permission_command, "timeout": 20}],
+            }]},
+        }
     else:
         raise ValueError("unsupported runtime")
-    if uninstall:
-        if not path.exists():
-            return False
-        additions = {}
+    if uninstall and not path.exists():
+        return False
     previous = json.loads(path.read_text()) if path.exists() else {}
-    if not isinstance(previous, dict) or not isinstance(previous.get("hooks", {}), dict):
+    if not isinstance(previous, dict):
         raise ValueError("invalid hooks configuration")
     current = dict(previous)
-    hooks = dict(previous.get("hooks", {}))
-    for event in (("preToolUse",) if runtime == "cursor" else ("PreToolUse",)):
-        existing = hooks.get(event, [])
-        if isinstance(existing, list):
-            kept = without_owned(existing)
-            if kept:
-                hooks[event] = kept
-            else:
-                hooks.pop(event, None)
-    if runtime == "cursor":
-        current.setdefault("version", 1)
-    for event, entries in additions.items():
-        existing = hooks.get(event, [])
-        if not isinstance(existing, list):
-            raise ValueError("hook event must be a list")
-        hooks[event] = without_owned(existing) + entries
-    if uninstall:
-        for event in list(hooks):
-            if not isinstance(hooks[event], list):
-                continue
-            kept = without_owned(hooks[event])
-            if kept:
-                hooks[event] = kept
-            else:
-                del hooks[event]
-    current["hooks"] = hooks
+    if runtime == "antigravity":
+        if uninstall:
+            for group in additions:
+                current.pop(group, None)
+        else:
+            current.update(additions)
+    else:
+        if uninstall:
+            additions = {}
+        if not isinstance(previous.get("hooks", {}), dict):
+            raise ValueError("invalid hooks configuration")
+        hooks = dict(previous.get("hooks", {}))
+        for event in (("preToolUse",) if runtime == "cursor" else ("PreToolUse",)):
+            existing = hooks.get(event, [])
+            if isinstance(existing, list):
+                kept = without_owned(existing)
+                if kept:
+                    hooks[event] = kept
+                else:
+                    hooks.pop(event, None)
+        if runtime == "cursor":
+            current.setdefault("version", 1)
+        for event, entries in additions.items():
+            existing = hooks.get(event, [])
+            if not isinstance(existing, list):
+                raise ValueError("hook event must be a list")
+            hooks[event] = without_owned(existing) + entries
+        if uninstall:
+            for event in list(hooks):
+                if not isinstance(hooks[event], list):
+                    continue
+                kept = without_owned(hooks[event])
+                if kept:
+                    hooks[event] = kept
+                else:
+                    del hooks[event]
+        current["hooks"] = hooks
     if current == previous:
         return False
     if check:
@@ -103,7 +132,7 @@ def install(runtime: str, home: Path, check: bool = False, uninstall: bool = Fal
 
 def main() -> int:
     parser = argparse.ArgumentParser()
-    parser.add_argument("runtime", choices=["cursor", "grok"])
+    parser.add_argument("runtime", choices=["antigravity", "cursor", "grok"])
     parser.add_argument("--check", action="store_true")
     parser.add_argument("--uninstall", action="store_true", help="remove Jev-owned hook entries only")
     parser.add_argument("--home", type=Path, default=Path.home())

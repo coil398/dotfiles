@@ -1,18 +1,17 @@
 #!/bin/sh
 case "$1" in
-    claude|codex|cursor|devin|grok) runtime="$1" ;;
+    claude|codex|cursor|devin|grok|antigravity) runtime="$1" ;;
     *) printf '{}'; exit 0 ;;
 esac
-if [ "${JEV_HOOKS_MODE:-}" = off ]; then
-    printf '{}'
-    exit 0
-fi
-
 # The launcher doctor intentionally runs without a key so it can report the
 # source that this entrypoint can access. Normal hooks still skip without one.
 doctor_mode=false
 if [ "$runtime" = codex ] && [ "${2:-}" = --doctor ]; then
     doctor_mode=true
+fi
+if [ "${JEV_HOOKS_MODE:-}" = off ] && [ "$doctor_mode" != true ]; then
+    printf '{}'
+    exit 0
 fi
 
 case "$0" in

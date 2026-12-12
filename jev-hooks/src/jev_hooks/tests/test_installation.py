@@ -3,10 +3,12 @@ import importlib.util
 import json
 import os
 from pathlib import Path
+import shlex
 import shutil
 import subprocess
 import tempfile
 import unittest
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[3]
 spec = importlib.util.spec_from_file_location("jev_install", ROOT / "install.py")
@@ -104,11 +106,12 @@ class InstallationTests(unittest.TestCase):
                 self.assertFalse(python_call.exists())
 
     def test_codex_launcher_doctor_forwards_diagnostic_command(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            proc, calls, python_call = self.run_hook_with_stubs(tmp, args=("--doctor",), launchd_key="doctor-key")
-            self.assertEqual(proc.returncode, 0)
-            self.assertEqual(python_call.read_text().splitlines(), [str(ROOT / "jev.py"), "doctor"])
-            self.assertEqual(json.loads(proc.stdout), {"key": "doctor-key", "source": "launchd"})
+        for mode in (None, "off"):
+            with self.subTest(mode=mode), tempfile.TemporaryDirectory() as tmp:
+                proc, calls, python_call = self.run_hook_with_stubs(tmp, args=("--doctor",), launchd_key="doctor-key", mode=mode)
+                self.assertEqual(proc.returncode, 0)
+                self.assertEqual(python_call.read_text().splitlines(), [str(ROOT / "jev.py"), "doctor"])
+                self.assertEqual(json.loads(proc.stdout)["source"], "launchd")
 
     @unittest.skipUnless(shutil.which("zsh"), "zsh is required to exercise .zshrc")
     def test_zsh_publishes_only_exported_nonempty_key_on_macos(self):
@@ -204,6 +207,53 @@ class InstallationTests(unittest.TestCase):
             self.assertEqual(data["hooks"]["PreToolUse"][0]["hooks"][0]["command"], "custom-policy")
             self.assertIn("jev-hooks/hook.sh", data["hooks"]["PreToolUse"][1]["hooks"][0]["command"])
             self.assertFalse(installer.install("grok", home))
+
+    def test_antigravity_install_preserves_named_hooks_and_config_symlink(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp)
+            path = home / ".gemini/config/hooks.json"
+            scripts = path.parent / "scripts"
+            scripts.mkdir(parents=True)
+            (scripts / "permission-launcher.sh").touch()
+            target = home / "managed-hooks.json"
+            other = {"hooks": {"Stop": [{"type": "command", "command": "custom"}]},
+                     "on-start": {"SessionStart": [{"type": "command", "command": "start"}]}}
+            target.write_text(json.dumps({**other, "jev-stop-guard": {"Stop": []}}))
+            path.symlink_to(target)
+            with self.assertRaisesRegex(ValueError, "hooks would change"):
+                installer.install("antigravity", home, check=True)
+            self.assertEqual(json.loads(target.read_text())["jev-stop-guard"], {"Stop": []})
+            self.assertTrue(installer.install("antigravity", home))
+            deployed = json.loads((ROOT.parent / ".gemini/config/hooks.json").read_text())
+            self.assertEqual(json.loads(target.read_text()), {**other, **deployed})
+            self.assertTrue(path.is_symlink())
+            self.assertFalse(installer.install("antigravity", home))
+            self.assertFalse(installer.install("antigravity", home, check=True))
+            self.assertTrue(installer.install("antigravity", home, uninstall=True))
+            self.assertEqual(json.loads(target.read_text()), other)
+            self.assertTrue(path.is_symlink())
+            self.assertFalse(installer.install("antigravity", home, uninstall=True))
+
+    def test_antigravity_install_uses_checkout_command_without_wrapper(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp)
+            root = home / "checkout with spaces" / "jev-hooks"
+            dest = home / ".gemini/config/hooks.json"
+            with patch.object(installer, "__file__", str(root / "install.py")):
+                self.assertTrue(installer.install("antigravity", home))
+                data = json.loads(dest.read_text())
+                command = data["jev-stop-guard"]["Stop"][0]["command"]
+                self.assertEqual(shlex.split(command), ["sh", str(root / "hook.sh"), "antigravity"])
+                permission = data["jev-permission-policy"]["PreToolUse"][0]
+                self.assertEqual(permission["matcher"], "")
+                self.assertEqual(permission["hooks"][0]["timeout"], 20)
+                self.assertEqual(shlex.split(permission["hooks"][0]["command"]), ["bash", str(root / "permission-launcher.sh"), "antigravity"])
+                wrapper = home / ".gemini/config/scripts/jev-hook.sh"
+                wrapper.parent.mkdir()
+                wrapper.touch()
+                self.assertTrue(installer.install("antigravity", home))
+                command = json.loads(dest.read_text())["jev-stop-guard"]["Stop"][0]["command"]
+                self.assertEqual(command, "bash ~/.gemini/config/scripts/jev-hook.sh")
 
     def test_mixed_handler_group_keeps_other_handlers(self):
         group = {"matcher": "Bash", "hooks": [

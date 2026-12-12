@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import io
+import json
 import tempfile
 import unittest
 from datetime import datetime, timezone
@@ -88,6 +89,31 @@ class DoctorTests(unittest.TestCase):
         self.assertIn("policy=current-policy mode_at_record=observe: verdict=continue", rendered)
         self.assertNotIn("other-policy", rendered)
         self.assertIn("mode              : on", rendered)
+
+    def test_doctor_detects_antigravity_hook_registrations(self) -> None:
+        path = self.root / ".gemini/config/hooks.json"
+        path.parent.mkdir(parents=True)
+        for stop, permission, stop_status, permission_status in (
+            ("custom", "custom", "NOT registered", "NOT registered"),
+            ("bash ~/.gemini/config/scripts/jev-hook.sh", "custom", "registered", "NOT registered"),
+            ("custom", "bash /checkout/jev-hooks/permission-launcher.sh antigravity", "NOT registered", "registered"),
+            ("sh /checkout/jev-hooks/hook.sh antigravity", "bash ~/.gemini/config/scripts/permission-launcher.sh", "registered", "registered"),
+        ):
+            with self.subTest(stop=stop, permission=permission):
+                path.write_text(json.dumps({
+                    "jev-stop-guard": {"Stop": [{"type": "command", "command": stop}]},
+                    "jev-permission-policy": {"PreToolUse": [{"matcher": "", "hooks": [{"type": "command", "command": permission}]}]},
+                }))
+                output = io.StringIO()
+                with (
+                    patch("jev_hooks.doctor.Path.home", return_value=self.root),
+                    patch("jev_hooks.doctor.load_config", return_value=Config(state_dir=str(self.state))),
+                    patch("jev_hooks.doctor.resolve_api_key", return_value=(None, "missing")),
+                    patch("jev_hooks.doctor._codex_registration"),
+                ):
+                    self.assertEqual(doctor(output), 0)
+                self.assertIn(f"antigravity Stop : {stop_status} ({path})", output.getvalue())
+                self.assertIn(f"antigravity PreToolUse: {permission_status} ({path})", output.getvalue())
 
 
 if __name__ == "__main__":
