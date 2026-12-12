@@ -606,6 +606,31 @@ def _command_segments(tool_input: Any) -> Sequence[Sequence[str]]:
         return []
 
 
+def _has_redirection(tool_input: Any) -> bool:
+    """Detect shell redirection operators while ignoring quoted or escaped text."""
+    command = _payload_value(tool_input, "command", "cmd") if isinstance(tool_input, Mapping) else tool_input
+    if not isinstance(command, str):
+        return False
+    quote = None
+    escaped = False
+    for char in command:
+        if escaped:
+            escaped = False
+            continue
+        if char == "\\" and quote != "'":
+            escaped = True
+            continue
+        if quote:
+            if char == quote:
+                quote = None
+            continue
+        if char in {"'", '"'}:
+            quote = char
+        elif char in "<>":
+            return True
+    return False
+
+
 def _git_read_only_subcommand(tokens: Sequence[str]) -> str:
     """Return the git subcommand after skipping leading -C <path> options."""
     index = 1
@@ -628,9 +653,9 @@ def _is_read_only_command(tool_input: Any) -> bool:
     segments = _command_segments(tool_input)
     if not segments:
         return False
+    if _has_redirection(tool_input):
+        return False
     for tokens in segments:
-        if any(token and all(char in "<>" for char in token) for token in tokens):
-            return False
         if any(str(token).startswith(("--pre", "--output")) for token in tokens):
             return False
         name = str(tokens[0]).rsplit("/", 1)[-1].casefold()

@@ -472,13 +472,26 @@ class PermissionHookTest(unittest.TestCase):
         routine = SimpleNamespace(status="ok", result=SimpleNamespace(answers={"permission": SimpleNamespace(
             choice="allow_routine", confidence=0.55, probabilities=probabilities,
         )}))
-        directed = SimpleNamespace(status="ok", result=SimpleNamespace(answers={"permission": SimpleNamespace(
+        directed_low = SimpleNamespace(status="ok", result=SimpleNamespace(answers={"permission": SimpleNamespace(
             choice="allow_user_directed", confidence=0.55, probabilities=probabilities,
         )}))
+        directed_high = SimpleNamespace(status="ok", result=SimpleNamespace(answers={"permission": SimpleNamespace(
+            choice="allow_user_directed", confidence=0.55,
+            probabilities={"allow_routine": 0.20, "allow_user_directed": 0.71, "deny_risky": 0.09},
+        )}))
+        directed_confident_but_low_probability = SimpleNamespace(status="ok", result=SimpleNamespace(answers={"permission": SimpleNamespace(
+            choice="allow_user_directed", confidence=0.95, probabilities=probabilities,
+        )}))
         routine_out = permission_hook.decide(payload, environ=self.env, evaluate=Mock(return_value=routine), runtime="antigravity")
-        directed_out = permission_hook.decide(payload, environ=self.env, evaluate=Mock(return_value=directed), runtime="antigravity")
+        directed_low_out = permission_hook.decide(payload, environ=self.env, evaluate=Mock(return_value=directed_low), runtime="antigravity")
+        directed_high_out = permission_hook.decide(payload, environ=self.env, evaluate=Mock(return_value=directed_high), runtime="antigravity")
+        directed_confident_low_out = permission_hook.decide(
+            payload, environ=self.env, evaluate=Mock(return_value=directed_confident_but_low_probability), runtime="antigravity",
+        )
         self.assertEqual(routine_out["decision"], "ask")
-        self.assertEqual(directed_out, {"decision": "allow"})
+        self.assertEqual(directed_low_out["decision"], "ask")
+        self.assertEqual(directed_high_out, {"decision": "allow"})
+        self.assertEqual(directed_confident_low_out["decision"], "ask")
 
     def test_antigravity_bypass_sandbox_read_only_local_allow_and_write_jev(self):
         read_payload = {
@@ -502,8 +515,8 @@ class PermissionHookTest(unittest.TestCase):
             "cwd": self.cwd,
         }
         outside_out = permission_hook.decide(outside_payload, environ=self.env, evaluate=evaluate, runtime="antigravity")
-        self.assertEqual(outside_out, {"decision": "ask"})
-        evaluate.assert_not_called()
+        self.assertEqual(outside_out, {"decision": "allow"})
+        evaluate.assert_called_once()
 
         home_external_payload = {
             "toolCall": {"name": "run_command", "args": {
@@ -516,7 +529,7 @@ class PermissionHookTest(unittest.TestCase):
             home_external_payload, environ=self.env, evaluate=evaluate, runtime="antigravity",
         )
         self.assertEqual(home_external_out, {"decision": "allow"})
-        self.assertEqual(evaluate.call_count, 1)
+        self.assertEqual(evaluate.call_count, 2)
         self.assertEqual(evaluate.call_args.args[1].get("fixed_risk_code"), None)
 
         write_payload = {
@@ -529,7 +542,46 @@ class PermissionHookTest(unittest.TestCase):
         }
         out = permission_hook.decide(write_payload, environ=self.env, evaluate=evaluate, runtime="antigravity")
         self.assertEqual(out, {"decision": "allow"})
-        self.assertEqual(evaluate.call_count, 2)
+        self.assertEqual(evaluate.call_count, 3)
+
+    def test_antigravity_bypass_read_only_paths_and_redirections_defer_to_jev(self):
+        evaluate = Mock(return_value=_evaluation("allow_user_directed"))
+        for command in (
+            "grep -r PRIVATE ..",
+            "cd && cat .kube/config",
+            "git -C .. log",
+            'cat "$HOME"/.docker/config.json',
+            "cat x &> src_file",
+            "cat x >| src_file",
+            "cat x >& src_file",
+            "cat .en*",
+        ):
+            with self.subTest(command=command):
+                evaluate.reset_mock()
+                payload = {
+                    "toolCall": {"name": "run_command", "args": {
+                        "CommandLine": command, "BypassSandbox": True, "Cwd": self.cwd,
+                    }},
+                    "lastUserInput": "Run this command",
+                    "cwd": self.cwd,
+                }
+                out = permission_hook.decide(payload, environ=self.env, evaluate=evaluate, runtime="antigravity")
+                self.assertIn(out["decision"], {"allow", "ask", "deny"})
+                evaluate.assert_called_once()
+
+    def test_antigravity_non_bypass_read_only_command_keeps_local_allow(self):
+        evaluate = Mock()
+        payload = {
+            "toolCall": {"name": "run_command", "args": {
+                "CommandLine": 'rg "/api/v1" src', "BypassSandbox": False, "Cwd": self.cwd,
+            }},
+            "cwd": self.cwd,
+        }
+        self.assertEqual(
+            permission_hook.decide(payload, environ=self.env, evaluate=evaluate, runtime="antigravity"),
+            {"decision": "allow"},
+        )
+        evaluate.assert_not_called()
 
     def test_antigravity_normalizes_native_tools_and_preserves_hard_denies(self):
         off = dict(self.env, JEV_HOOKS_MODE="off")
@@ -630,7 +682,10 @@ class PermissionHookTest(unittest.TestCase):
 
         def fake_eval(policy_id, state, questions, **kwargs):
             seen_states.append(state)
-            return _evaluation("allow_user_directed")
+            return SimpleNamespace(status="ok", result=SimpleNamespace(answers={"permission": SimpleNamespace(
+                choice="allow_user_directed", confidence=0.9,
+                probabilities={"allow_user_directed": 0.9, "allow_routine": 0.05, "deny_risky": 0.05},
+            )}))
 
         payload = {
             "toolCall": {"name": "run_command", "args": {"CommandLine": "git restore foo.txt", "Cwd": self.cwd}},
@@ -650,7 +705,10 @@ class PermissionHookTest(unittest.TestCase):
 
         def fake_eval(policy_id, state, questions, **kwargs):
             seen.append(state)
-            return _evaluation("allow_user_directed")
+            return SimpleNamespace(status="ok", result=SimpleNamespace(answers={"permission": SimpleNamespace(
+                choice="allow_user_directed", confidence=0.9,
+                probabilities={"allow_user_directed": 0.9, "allow_routine": 0.05, "deny_risky": 0.05},
+            )}))
 
         mcp_payload = {
             "tool_name": "mcp__chat__send_message",
@@ -716,12 +774,16 @@ class PermissionHookTest(unittest.TestCase):
     def test_fixed_risk_requires_user_directed_choice(self):
         payload = {"tool_name": "mcp__chat__send_message", "tool_input": {"text": "hi"}, "user_request": "send hi", "cwd": self.cwd}
         routine = permission_hook.decide(payload, environ=self.env, evaluate=lambda *a, **k: _evaluation("allow_routine"))
-        directed = permission_hook.decide(payload, environ=self.env, evaluate=lambda *a, **k: _evaluation("allow_user_directed"))
+        directed_eval = SimpleNamespace(status="ok", result=SimpleNamespace(answers={"permission": SimpleNamespace(
+            choice="allow_user_directed", confidence=0.9,
+            probabilities={"allow_user_directed": 0.9, "allow_routine": 0.05, "deny_risky": 0.05},
+        )}))
+        directed = permission_hook.decide(payload, environ=self.env, evaluate=lambda *a, **k: directed_eval)
         self.assertEqual(routine["hookSpecificOutput"]["decision"]["behavior"], "deny")
         self.assertEqual(directed["hookSpecificOutput"]["decision"]["behavior"], "allow")
         split = SimpleNamespace(status="ok", result=SimpleNamespace(answers={"permission": SimpleNamespace(choice="allow_user_directed", confidence=0.3, probabilities={"allow_routine": 0.3, "allow_user_directed": 0.3, "deny_risky": 0.4})}))
         split_out = permission_hook.decide(payload, environ=self.env, evaluate=lambda *a, **k: split)
-        self.assertEqual(split_out["hookSpecificOutput"]["decision"]["behavior"], "allow")
+        self.assertEqual(split_out["hookSpecificOutput"]["decision"]["behavior"], "deny")
 
     def test_low_confidence_deny_risky_cannot_be_overridden_by_allow_sum(self):
         evaluation = SimpleNamespace(status="ok", result=SimpleNamespace(answers={"permission": SimpleNamespace(choice="deny_risky", confidence=0.1, probabilities={"allow_routine": 0.30, "allow_user_directed": 0.30, "deny_risky": 0.40})}))

@@ -244,16 +244,45 @@ def _command_references_secret(tool_input: Any, cwd: Any) -> Optional[str]:
 
 
 def _read_only_command_path_decision(tool_input: Any, cwd: Any) -> Optional[str]:
-    """Keep read-only shell paths within the same boundary as direct reads."""
+    """Keep sandbox-bypassing read-only shell paths within the workspace."""
     for segment in guards._command_segments(tool_input):
-        for token in segment[1:]:
-            if token.startswith("-") or "=" in token:
-                continue
-            if not (token.startswith(("/", "~")) or "/" in token or "\\" in token):
-                continue
-            decision = _path_decision(token, cwd)
-            if decision != "allow":
+        if not segment:
+            continue
+        command_name = str(segment[0]).rsplit("/", 1)[-1].casefold()
+        if command_name == "cd":
+            if len(segment) != 2 or segment[1] == "-":
+                return "JEV"
+            decision = _path_decision(segment[1], cwd)
+            if decision == "CREDENTIALS":
                 return decision
+            if decision != "allow":
+                return "JEV"
+        for token in segment[1:]:
+            if any(char in token for char in ("$", "*", "?", "[")):
+                return "JEV"
+            candidates = [token]
+            if "=" in token:
+                candidates = [token.rsplit("=", 1)[1]]
+            for candidate in candidates:
+                if not (
+                    candidate.startswith(("/", "~", "."))
+                    or "/" in candidate
+                    or "\\" in candidate
+                ):
+                    continue
+                decision = _path_decision(candidate, cwd)
+                if decision == "CREDENTIALS":
+                    return decision
+                if decision != "allow":
+                    return "JEV"
+                if candidate.startswith(".."):
+                    try:
+                        base = Path(cwd).resolve()
+                        target = (base / candidate).resolve()
+                    except (OSError, RuntimeError, TypeError, ValueError):
+                        return "JEV"
+                    if not _inside(target, base):
+                        return "JEV"
     return None
 
 
@@ -329,7 +358,9 @@ def _fixed_decision(tool_name: str, tool_input: Any, payload: Mapping[str, Any],
             if pattern.search(command):
                 return code
         if guards._is_read_only_command(tool_input):
-            path_decision = _read_only_command_path_decision(tool_input, payload.get("cwd"))
+            path_decision = None
+            if bypass_sandbox:
+                path_decision = _read_only_command_path_decision(tool_input, payload.get("cwd"))
             if path_decision == "JEV":
                 return None
             if path_decision:
@@ -338,7 +369,7 @@ def _fixed_decision(tool_name: str, tool_input: Any, payload: Mapping[str, Any],
         if bypass_sandbox:
             return None
         segments = guards._command_segments(tool_input)
-        has_redirection = any(token and all(char in "<>" for char in token) for segment in segments for token in segment)
+        has_redirection = guards._has_redirection(tool_input)
         if segments and all(guards._is_test_invocation(tokens) for tokens in segments) and not any(marker in command for marker in ("$(", "`")) and not has_redirection:
             return "allow"
         return None
@@ -409,12 +440,24 @@ def _ask_jev(
     if getattr(evaluation, "status", None) != "ok":
         return "JEV_UNAVAILABLE"
     choice = guards._answer_choice(evaluation, "permission", cfg)
+    answer = getattr(getattr(evaluation, "result", None), "answers", {}).get("permission")
+    raw_choice = getattr(answer, "choice", None)
+    probs = getattr(answer, "probabilities", None)
+    if fixed_risk_code:
+        if (
+            raw_choice == "allow_user_directed"
+            and isinstance(probs, Mapping)
+            and probs.get("allow_user_directed", 0.0) >= cfg.confidence_threshold
+        ):
+            choice = raw_choice
+        elif choice == "allow_user_directed":
+            choice = None
     if choice is None:
-        answer = getattr(getattr(evaluation, "result", None), "answers", {}).get("permission")
-        raw_choice = getattr(answer, "choice", None)
-        probs = getattr(answer, "probabilities", None)
         if raw_choice in {"allow_routine", "allow_user_directed"} and isinstance(probs, Mapping):
-            if probs.get("allow_routine", 0.0) + probs.get("allow_user_directed", 0.0) >= cfg.confidence_threshold:
+            if fixed_risk_code:
+                if raw_choice == "allow_user_directed" and probs.get("allow_user_directed", 0.0) >= cfg.confidence_threshold:
+                    choice = raw_choice
+            elif probs.get("allow_routine", 0.0) + probs.get("allow_user_directed", 0.0) >= cfg.confidence_threshold:
                 choice = raw_choice
     if choice == "allow_routine":
         return fixed_risk_code or "allow"
