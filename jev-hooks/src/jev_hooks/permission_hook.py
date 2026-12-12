@@ -243,6 +243,20 @@ def _command_references_secret(tool_input: Any, cwd: Any) -> Optional[str]:
     return "SECRET_NAME" if secret_name else None
 
 
+def _read_only_command_path_decision(tool_input: Any, cwd: Any) -> Optional[str]:
+    """Keep read-only shell paths within the same boundary as direct reads."""
+    for segment in guards._command_segments(tool_input):
+        for token in segment[1:]:
+            if token.startswith("-") or "=" in token:
+                continue
+            if not (token.startswith(("/", "~")) or "/" in token or "\\" in token):
+                continue
+            decision = _path_decision(token, cwd)
+            if decision != "allow":
+                return decision
+    return None
+
+
 def _risky_input(tool_input: Any) -> Optional[str]:
     text = guards._safe_json(tool_input, 2_000)
     for pattern, code in _RISKY_COMMAND:
@@ -314,10 +328,15 @@ def _fixed_decision(tool_name: str, tool_input: Any, payload: Mapping[str, Any],
         for pattern, code in _RISKY_COMMAND:
             if pattern.search(command):
                 return code
+        if guards._is_read_only_command(tool_input):
+            path_decision = _read_only_command_path_decision(tool_input, payload.get("cwd"))
+            if path_decision == "JEV":
+                return None
+            if path_decision:
+                return path_decision
+            return "allow"
         if bypass_sandbox:
             return None
-        if guards._is_read_only_command(tool_input):
-            return "allow"
         segments = guards._command_segments(tool_input)
         has_redirection = any(token and all(char in "<>" for char in token) for segment in segments for token in segment)
         if segments and all(guards._is_test_invocation(tokens) for tokens in segments) and not any(marker in command for marker in ("$(", "`")) and not has_redirection:
@@ -390,7 +409,7 @@ def _ask_jev(
     if getattr(evaluation, "status", None) != "ok":
         return "JEV_UNAVAILABLE"
     choice = guards._answer_choice(evaluation, "permission", cfg)
-    if choice is None and runtime != "antigravity":
+    if choice is None:
         answer = getattr(getattr(evaluation, "result", None), "answers", {}).get("permission")
         raw_choice = getattr(answer, "choice", None)
         probs = getattr(answer, "probabilities", None)

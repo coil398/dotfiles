@@ -427,7 +427,7 @@ class PermissionHookTest(unittest.TestCase):
                 )
                 evaluate.assert_not_called()
         low_confidence = _evaluation("allow_user_directed", 0.4)
-        low_confidence.result.answers["permission"].probabilities = {"allow_user_directed": 0.4, "allow_routine": 0.35, "deny_risky": 0.25}
+        low_confidence.result.answers["permission"].probabilities = {"allow_user_directed": 0.2, "allow_routine": 0.15, "deny_risky": 0.65}
         for evaluation in (None, low_confidence, _evaluation("deny_risky"), _evaluation("unknown")):
             with self.subTest(evaluation=evaluation):
                 evaluate = Mock(return_value=evaluation)
@@ -439,6 +439,97 @@ class PermissionHookTest(unittest.TestCase):
         self.assertEqual(permission_hook.decide(payload, environ=self.env, evaluate=failed, runtime="antigravity"), {"decision": "ask"})
         delegated = dict(self.env, AGY_DELEGATED_BY_RUNNER="1", JEV_HOOKS_MODE="off")
         self.assertEqual(permission_hook.decide(payload, environ=delegated, evaluate=failed, runtime="antigravity"), {"decision": "ask"})
+
+    def test_antigravity_combined_allow_probability_rescues_low_confidence(self):
+        payload = {
+            "toolCall": {"name": "run_command", "args": {"CommandLine": "npm run build"}},
+            "lastUserInput": "Build the project",
+            "cwd": self.cwd,
+        }
+        for choice, confidence, probabilities in (
+            ("allow_user_directed", 0.56, {"allow_routine": 0.27, "allow_user_directed": 0.71, "deny_risky": 0.02}),
+            ("allow_routine", 0.55, {"allow_routine": 0.70, "allow_user_directed": 0.23, "deny_risky": 0.07}),
+        ):
+            with self.subTest(probabilities=probabilities):
+                evaluation = SimpleNamespace(
+                    status="ok",
+                    result=SimpleNamespace(answers={"permission": SimpleNamespace(
+                        choice=choice, confidence=confidence, probabilities=probabilities,
+                    )}),
+                )
+                out = permission_hook.decide(
+                    payload, environ=self.env, evaluate=Mock(return_value=evaluation), runtime="antigravity",
+                )
+                self.assertEqual(out, {"decision": "allow"})
+
+    def test_antigravity_fixed_risk_requires_user_directed_choice_after_allow_sum(self):
+        payload = {
+            "toolCall": {"name": "run_command", "args": {"CommandLine": "git reset --hard HEAD~1"}},
+            "lastUserInput": "Reset the repository history",
+            "cwd": self.cwd,
+        }
+        probabilities = {"allow_routine": 0.70, "allow_user_directed": 0.23, "deny_risky": 0.07}
+        routine = SimpleNamespace(status="ok", result=SimpleNamespace(answers={"permission": SimpleNamespace(
+            choice="allow_routine", confidence=0.55, probabilities=probabilities,
+        )}))
+        directed = SimpleNamespace(status="ok", result=SimpleNamespace(answers={"permission": SimpleNamespace(
+            choice="allow_user_directed", confidence=0.55, probabilities=probabilities,
+        )}))
+        routine_out = permission_hook.decide(payload, environ=self.env, evaluate=Mock(return_value=routine), runtime="antigravity")
+        directed_out = permission_hook.decide(payload, environ=self.env, evaluate=Mock(return_value=directed), runtime="antigravity")
+        self.assertEqual(routine_out["decision"], "ask")
+        self.assertEqual(directed_out, {"decision": "allow"})
+
+    def test_antigravity_bypass_sandbox_read_only_local_allow_and_write_jev(self):
+        read_payload = {
+            "toolCall": {"name": "run_command", "args": {"CommandLine": "git status -sb", "BypassSandbox": True, "Cwd": self.cwd}},
+            "cwd": self.cwd,
+        }
+        evaluate = Mock(return_value=_evaluation("allow_user_directed"))
+        self.assertEqual(permission_hook.decide(read_payload, environ=self.env, evaluate=evaluate, runtime="antigravity"), {"decision": "allow"})
+        evaluate.assert_not_called()
+
+        secret_payload = {
+            "toolCall": {"name": "run_command", "args": {"CommandLine": "cat ~/.ssh/id_rsa", "BypassSandbox": True, "Cwd": self.cwd}},
+            "cwd": self.cwd,
+        }
+        secret_out = permission_hook.decide(secret_payload, environ=self.env, evaluate=evaluate, runtime="antigravity")
+        self.assertEqual(secret_out["decision"], "deny")
+        evaluate.assert_not_called()
+
+        outside_payload = {
+            "toolCall": {"name": "run_command", "args": {"CommandLine": "ls /etc", "BypassSandbox": True, "Cwd": self.cwd}},
+            "cwd": self.cwd,
+        }
+        outside_out = permission_hook.decide(outside_payload, environ=self.env, evaluate=evaluate, runtime="antigravity")
+        self.assertEqual(outside_out, {"decision": "ask"})
+        evaluate.assert_not_called()
+
+        home_external_payload = {
+            "toolCall": {"name": "run_command", "args": {
+                "CommandLine": f"cat {Path.home() / 'notes.txt'}", "BypassSandbox": True, "Cwd": self.cwd,
+            }},
+            "lastUserInput": "Read the notes",
+            "cwd": self.cwd,
+        }
+        home_external_out = permission_hook.decide(
+            home_external_payload, environ=self.env, evaluate=evaluate, runtime="antigravity",
+        )
+        self.assertEqual(home_external_out, {"decision": "allow"})
+        self.assertEqual(evaluate.call_count, 1)
+        self.assertEqual(evaluate.call_args.args[1].get("fixed_risk_code"), None)
+
+        write_payload = {
+            "toolCall": {"name": "run_command", "args": {
+                "CommandLine": "python3 ~/.agents/skills/codex/scripts/codex-run.py --help",
+                "BypassSandbox": True, "Cwd": self.cwd,
+            }},
+            "lastUserInput": "Run the helper",
+            "cwd": self.cwd,
+        }
+        out = permission_hook.decide(write_payload, environ=self.env, evaluate=evaluate, runtime="antigravity")
+        self.assertEqual(out, {"decision": "allow"})
+        self.assertEqual(evaluate.call_count, 2)
 
     def test_antigravity_normalizes_native_tools_and_preserves_hard_denies(self):
         off = dict(self.env, JEV_HOOKS_MODE="off")
