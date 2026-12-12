@@ -557,9 +557,8 @@
     ],
     "environment": [
       "$defaults",
-      "**Trusted repos**: the repository being worked in and its configured remotes, plus any repository owned by the user's own GitHub account (coil398), including the dotfiles repository and its submodules. Pushing the user's own work to these is routine.",
-      "**Repository visibility**: decide per repository from its remote or a visibility check in the transcript; do not assume every repository is public or private.",
-      "**Host containment**: the user's personal developer machine (WSL2 on Windows) with open internet; Windows-side paths under /mnt/c belong to the same user."
+      "**Trusted repos**: the repository being worked in and its configured remotes, plus other repositories owned by the same account as that repository's origin. Pushing the user's own work to these is routine.",
+      "**Repository visibility**: decide per repository from its remote or a visibility check in the transcript; do not assume every repository is public or private."
     ]
   },
   "temperature": 0,
