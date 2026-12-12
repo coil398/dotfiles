@@ -457,8 +457,10 @@ class PermissionHookTest(unittest.TestCase):
                 self.assertEqual(out["decision"], "deny")
                 self.assertIn("CREDENTIALS", out["reason"])
         for name, expected in (
-            ("update_steps", "allow"), ("search_web", "allow"), ("manage_task", "ask"),
-            ("manage_subagents", "ask"), ("ask_question", "ask"),
+            ("update_steps", "allow"), ("search_web", "allow"), ("manage_task", "allow"),
+            ("manage_subagents", "allow"), ("enter_plan_mode", "allow"), ("list_resources", "allow"),
+            ("read_resource", "allow"), ("send_message", "allow"), ("schedule", "allow"),
+            ("ask_question", "allow"),
         ):
             with self.subTest(name=name):
                 payload = {"toolCall": {"name": name, "args": {}}}
@@ -473,6 +475,49 @@ class PermissionHookTest(unittest.TestCase):
                 self.assertEqual(out["decision"], "deny")
                 self.assertIn(reason, out["reason"])
         evaluate.assert_not_called()
+
+    def test_antigravity_builtin_tools_allow_without_jev(self):
+        off = dict(self.env, JEV_HOOKS_MODE="off")
+        payload = {"toolCall": {"name": "manage_task", "args": {}}}
+        self.assertEqual(permission_hook.decide(payload, environ=off, runtime="antigravity"), {"decision": "allow"})
+
+    def test_antigravity_secret_names_are_not_hard_denied(self):
+        off = dict(self.env, JEV_HOOKS_MODE="off")
+        cases = (
+            ("read_file", {"Path": "src/tokenizer.py"}),
+            ("run_command", {"CommandLine": "pytest tests/test_tokenizer.py"}),
+            ("write_file", {"Path": "src/password_reset.py"}),
+        )
+        for name, args in cases:
+            with self.subTest(name=name):
+                payload = {"toolCall": {"name": name, "args": args}, "cwd": self.cwd}
+                result = permission_hook.decide(payload, environ=off, runtime="antigravity")
+                if name == "read_file":
+                    self.assertEqual(result, {"decision": "allow"})
+                else:
+                    self.assertEqual(result, {"decision": "ask"})
+
+        payload = {
+            "toolCall": {"name": "write_file", "args": {"Path": "src/password_reset.py"}},
+            "cwd": self.cwd,
+            "lastUserInput": "Update the password reset implementation.",
+        }
+        result = permission_hook.decide(
+            payload,
+            environ=self.env,
+            evaluate=lambda *args, **kwargs: _evaluation("allow_user_directed"),
+            runtime="antigravity",
+        )
+        self.assertEqual(result, {"decision": "allow"})
+
+    def test_antigravity_credential_paths_remain_hard_denied(self):
+        off = dict(self.env, JEV_HOOKS_MODE="off")
+        for path in (".ssh/id_rsa", ".env", "zsh_secret", "server.pem"):
+            with self.subTest(path=path):
+                payload = {"toolCall": {"name": "read_file", "args": {"Path": path}}, "cwd": self.cwd}
+                result = permission_hook.decide(payload, environ=off, runtime="antigravity")
+                self.assertEqual(result["decision"], "deny")
+                self.assertIn("CREDENTIALS", result["reason"])
 
 
     def test_antigravity_user_context_and_update_steps(self):

@@ -245,7 +245,10 @@ class InstallationTests(unittest.TestCase):
                 command = data["jev-stop-guard"]["Stop"][0]["command"]
                 self.assertEqual(shlex.split(command), ["sh", str(root / "hook.sh"), "antigravity"])
                 permission = data["jev-permission-policy"]["PreToolUse"][0]
-                self.assertEqual(permission["matcher"], "")
+                self.assertEqual(
+                    permission["matcher"],
+                    "run_command|edit_file|write_file|replace_file_content|multi_replace_file_content|write_to_file|read_file|view_file|call_mcp_tool|browser_.*",
+                )
                 self.assertEqual(permission["hooks"][0]["timeout"], 20)
                 self.assertEqual(shlex.split(permission["hooks"][0]["command"]), ["bash", str(root / "permission-launcher.sh"), "antigravity"])
                 wrapper = home / ".gemini/config/scripts/jev-hook.sh"

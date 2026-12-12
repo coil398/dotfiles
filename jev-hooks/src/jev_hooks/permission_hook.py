@@ -49,7 +49,11 @@ PERMISSION_QUESTION = guards._question(
     },
 )
 
-_ALLOW_TOOLS = {"Read", "Grep", "Glob", "LS", "WebSearch", "WebFetch", "ToolSearch", "TodoWrite", "TaskList", "TaskGet", "update_steps"}
+_ALLOW_TOOLS = {
+    "Read", "Grep", "Glob", "LS", "WebSearch", "WebFetch", "ToolSearch", "TodoWrite",
+    "TaskList", "TaskGet", "update_steps", "manage_task", "manage_subagents", "enter_plan_mode",
+    "list_resources", "read_resource", "send_message", "schedule", "ask_question",
+}
 _EDIT_TOOLS = {"Edit", "Write", "MultiEdit", "NotebookEdit"}
 _DENY_TOOLS = {"Artifact"}
 _HARD_DENY_CODES = {"ARTIFACT", "CREDENTIALS", "EMPTY_COMMAND", "INVALID_PATCH", "NO_TARGET_PATH", "NO_CWD", "UNRESOLVABLE_PATH"}
@@ -143,8 +147,10 @@ def _edit_path(tool_input: Any) -> str:
 def _path_decision(raw: str, cwd: Any) -> str:
     if not raw:
         return "NO_TARGET_PATH"
-    if guards._SECRET_PATH_RE.search(" " + raw) or _CREDENTIAL_PATH.search("/" + raw.lstrip("~/")) or _SECRET_WORD.search(Path(raw).name):
+    if guards._SECRET_PATH_RE.search(" " + raw) or _CREDENTIAL_PATH.search("/" + raw.lstrip("~/")):
         return "CREDENTIALS"
+    if _SECRET_WORD.search(Path(raw).name):
+        return "SECRET_NAME"
     try:
         expanded = Path(os.path.expanduser(raw))
         if not expanded.is_absolute():
@@ -154,8 +160,10 @@ def _path_decision(raw: str, cwd: Any) -> str:
         target = expanded.resolve()
     except (OSError, RuntimeError, ValueError):
         return "UNRESOLVABLE_PATH"
-    if guards._SECRET_PATH_RE.search(" " + str(target)) or _CREDENTIAL_PATH.search(str(target)) or _SECRET_WORD.search(target.name):
+    if guards._SECRET_PATH_RE.search(" " + str(target)) or _CREDENTIAL_PATH.search(str(target)):
         return "CREDENTIALS"
+    if _SECRET_WORD.search(target.name):
+        return "SECRET_NAME"
     roots = []
     if isinstance(cwd, str) and cwd:
         try:
@@ -186,7 +194,7 @@ def _inside(path: Path, root: Path) -> bool:
 def _edit_decision(tool_input: Any, cwd: Any) -> Optional[str]:
     """Return ``"allow"`` or a deny code for edits; ``None`` defers to Jev."""
     decision = _path_decision(_edit_path(tool_input), cwd)
-    return None if decision == "JEV" else decision
+    return None if decision in {"JEV", "SECRET_NAME"} else decision
 
 
 def _read_path_decision(tool_input: Any, cwd: Any) -> Optional[str]:
@@ -206,10 +214,11 @@ def _read_path_decision(tool_input: Any, cwd: Any) -> Optional[str]:
     return None
 
 
-def _command_references_secret(tool_input: Any, cwd: Any) -> bool:
+def _command_references_secret(tool_input: Any, cwd: Any) -> Optional[str]:
     serialized = guards._raw_input_text(tool_input)
     if guards._SECRET_PATH_RE.search(" " + serialized) or _CREDENTIAL_PATH.search(serialized):
-        return True
+        return "CREDENTIALS"
+    secret_name = False
     for segment in guards._command_segments(tool_input):
         for token in segment[1:]:
             if token.startswith("-") or "=" in token:
@@ -225,13 +234,13 @@ def _command_references_secret(tool_input: Any, cwd: Any) -> bool:
                 continue
             path_text = str(canonical)
             if guards._SECRET_PATH_RE.search(" " + path_text) or _CREDENTIAL_PATH.search(path_text):
-                return True
+                return "CREDENTIALS"
             # A quoted prompt or filter is also a shell argument. Apply the
             # broad filename heuristic only to path-like arguments.
             if _SECRET_WORD.search(canonical.name):
                 if (not any(char.isspace() for char in token) and ("/" in token or Path(token).suffix)) or canonical.is_file():
-                    return True
-    return False
+                    secret_name = True
+    return "SECRET_NAME" if secret_name else None
 
 
 def _risky_input(tool_input: Any) -> Optional[str]:
@@ -282,7 +291,7 @@ def _fixed_decision(tool_name: str, tool_input: Any, payload: Mapping[str, Any],
         return "ARTIFACT"
     if tool_name in _ALLOW_TOOLS:
         if tool_name in {"Read", "Grep", "Glob", "LS"}:
-            if _command_references_secret(tool_input, payload.get("cwd")):
+            if _command_references_secret(tool_input, payload.get("cwd")) == "CREDENTIALS":
                 return "CREDENTIALS"
             path_decision = _read_path_decision(tool_input, payload.get("cwd"))
             if path_decision:
@@ -297,8 +306,11 @@ def _fixed_decision(tool_name: str, tool_input: Any, payload: Mapping[str, Any],
         command = _command_text(tool_input)
         if not command.strip():
             return "EMPTY_COMMAND"
-        if _has_credential_pattern(command) or _command_references_secret(tool_input, payload.get("cwd")):
+        command_secret = _command_references_secret(tool_input, payload.get("cwd"))
+        if _has_credential_pattern(command) or command_secret == "CREDENTIALS":
             return "CREDENTIALS"
+        if command_secret == "SECRET_NAME":
+            return "SECRET_NAME"
         for pattern, code in _RISKY_COMMAND:
             if pattern.search(command):
                 return code
@@ -315,7 +327,7 @@ def _fixed_decision(tool_name: str, tool_input: Any, payload: Mapping[str, Any],
         action = tool_name.rsplit("__", 1)[-1]
         serialized = guards._raw_input_text(tool_input)
         if (
-            _command_references_secret(tool_input, payload.get("cwd"))
+            _command_references_secret(tool_input, payload.get("cwd")) == "CREDENTIALS"
             or _read_path_decision(tool_input, payload.get("cwd")) == "CREDENTIALS"
             or _has_credential_pattern(serialized)
         ):
@@ -328,7 +340,7 @@ def _fixed_decision(tool_name: str, tool_input: Any, payload: Mapping[str, Any],
         if action.casefold() == "query":
             return None
         if _READ_MCP.search(action):
-            if _command_references_secret(tool_input, payload.get("cwd")):
+            if _command_references_secret(tool_input, payload.get("cwd")) == "CREDENTIALS":
                 return "CREDENTIALS"
             path_decision = _read_path_decision(tool_input, payload.get("cwd"))
             if path_decision:

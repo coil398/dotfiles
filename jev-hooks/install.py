@@ -60,7 +60,7 @@ def install(runtime: str, home: Path, check: bool = False, uninstall: bool = Fal
         additions = {
             "jev-stop-guard": {"Stop": [{"type": "command", "command": command, "timeout": 10}]},
             "jev-permission-policy": {"PreToolUse": [{
-                "matcher": "",
+                "matcher": "run_command|edit_file|write_file|replace_file_content|multi_replace_file_content|write_to_file|read_file|view_file|call_mcp_tool|browser_.*",
                 "hooks": [{"type": "command", "command": permission_command, "timeout": 20}],
             }]},
         }
