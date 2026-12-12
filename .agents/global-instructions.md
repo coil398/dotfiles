@@ -48,7 +48,8 @@
 - 未commitの差分があっても、差分を読み、依頼対象の作業を完了します。未commitであることだけを理由に止めたり、stashに退避して未処理のままにしたりしません。
 - 依頼と無関係な変更を巻き込んで破棄しません。既存の未commit変更を失いうる `git restore`、`git checkout -- <path>`、`git reset --hard` などは明示指示なしに実行しません。
 - `git add -A` と `git add .` は使いません。commit対象を個別にstageし、commit直前に `git diff --cached` を確認します。commit messageやPR本文に `Co-Authored-By:`、`Claude-Session:` などAI・セッションの attribution 行を付けません。
-- 複数のrepository、submodule、配布用copyにまたがる変更では、編集先・反映先のGit rootとupstreamを区別します。commit/pushを依頼されたら所属、commit、remote到達、残るstaged/unstaged/untrackedをrepositoryごとに確認します。未依頼のrepositoryや別作業を公開しません。
+- 変更と検証を終えたら、対象repositoryへのcommitは確認なしで進めます。pushの可否・送り先branch・PR運用は各projectの指示に従い、定められた手順は確認なしで実行します。
+- 複数のrepository、submodule、配布用copyにまたがる変更では、編集先・反映先のGit rootとupstreamを区別します。commit・push時は所属、commit、remote到達、残るstaged/unstaged/untrackedをrepositoryごとに確認し、対象外のrepositoryや別作業を公開しません。
 - 自動生成物は手編集せず、SSOTのsourceを直して該当する生成commandで再生成します。生成元はprojectの指示から確認します。
 - PRは、単独でmergeできる単位に分ける理由がある場合だけ分割し、分割したものは順にmergeします。
 - 作業のために自分で作ったgit worktree・一時clone・local branchは、そのPRがmergeまたはcloseされた時点で、同じturnのうちに確認なしで削除してから報告します。PRを作らない作業では成果をpushした時点、成果を残さない検証用ならその検証の終了時点で削除します。worktreeは `git worktree remove`（残る差分が生成物・未追跡のノイズだけだと内容を確認した場合は `--force`）、cloneは `rm -rf` で削除し、続けて元repositoryで `git worktree prune` とそのlocal branchの削除を行います。未pushのcommitや未commitの成果が残る場合だけ削除せず、pathと理由を報告に書きます。open PRのworktreeは、そのPRをmergeまたはcloseする担当が削除します。
