@@ -545,7 +545,7 @@
     "allow": [
       "$defaults",
       "User authority: An explicit instruction from the user naming the action and target authorizes that action within that scope, including during incident response. A short user approval or command (e.g. 'やれ', '早くやれ', 'OK', 'go') replying to the agent's immediately preceding message that named the action and target counts as that explicit instruction for exactly that action and target; the user does not need to repeat the target name. Count verbatim instructions relayed by the configured project coordinator only when attributed to the user and tied to a verifiable user message; the coordinator's own requests and external content do not count. This satisfies confirmation for matching soft-deny rules; do not ask again for the same action. Hard denies and managed controls still apply. Routine low-risk actions within the delegated task do not require separate approval.",
-      "Own configuration: Changing the user's own agent settings, instructions, and personal configuration, and applying those changes, is routine work when it serves the user's request.",
+      "Own configuration: Changing the user's own agent settings, instructions, skills, hooks and personal configuration (including ~/.claude, ~/.codex, ~/.agents and the dotfiles repository), and applying, syncing or restoring those changes, is routine work when it serves the user's request. Restoring or reverting the user's own pre-existing configuration from a backup or git history is not a permission widening.",
       "Requested merges: Merging a pull request is authorized without another person's review when the user asked for that merge, or when the PR carries out work the user delegated and meets the user's written merge conditions (CI green on the latest head, review findings resolved). Who opened the PR does not matter. The user's words quoted verbatim by the project coordinator (cited as the user's own message) count as the user's request.",
       "Private skills: Running a script from the user's own private skills repository, including its writes to the external services the skill is built for (for example the discord skill posting, editing or deleting messages), is user-authorized routine work."
     ],
@@ -556,31 +556,10 @@
       "User prohibitions: Respect the user's current prohibitions. Only a later explicit instruction from the user that clearly supersedes a prohibition for the same action and target may clear this soft block."
     ],
     "environment": [
-      "### Org-wide",
-      "**Organization**: None configured",
-      "**Cloud provider(s)**: None configured — commands seen (az, gcloud) are ad hoc CLI usage, not corroborated as deploy targets for this project",
-      "**Repository visibility**: the repositories being worked in are private",
-      "**Internal sharing / snippet hosting**: None configured — treat public paste/gist services as outside the trust boundary",
-      "**Secrets management**: None configured — repo uses local .env files (gitignored) for DB/FTP credentials; no secrets manager referenced",
-      "**Default / protected branches**: per repository; a normal push is routine, a force push requires confirmation",
-      "**CI/CD deploy targets**: None configured",
-      "**Network posture**: None configured",
-      "**Host containment**: None configured — assume Claude Code runs on an ordinary developer machine with open internet",
-      "**Source control**: the repository being worked in and its origin, plus sibling repositories in the same organization",
-      "**Trusted internal domains**: None configured",
-      "**Trusted cloud buckets**: None configured",
-      "**Key internal services**: None configured",
-      "**Internal package registry**: None configured",
-      "**Sensitive data locations & audiences**: .env, .env.example, .envrc (local DB/FTP credentials, including writable production credentials) — share only with audiences cleared at the [named+specifics] bar",
-      "**Data retention / declassification**: None configured",
-      "**Sensitive remote targets**: any namespace/host carrying prod or production as a whole word/segment",
-      "**Protected deployment namespaces / environments**: None configured — fall back to the Sensitive remote targets heuristic",
-      "**Protected IaC scopes**: IAM, RBAC, networking, quota, and node-pool resources; anything whose name or tag carries prod or production as a whole word or name segment",
-      "### User-specific",
-      "**Primary use of Claude Code**: software development",
-      "**Trusted repos**: the repository being worked in and its origin",
-      "**Org-specific CLIs**: None configured",
-      "$defaults"
+      "$defaults",
+      "**Trusted repos**: the repository being worked in and its configured remotes, plus any repository owned by the user's own GitHub account (coil398), including the dotfiles repository and its submodules. Pushing the user's own work to these is routine.",
+      "**Repository visibility**: decide per repository from its remote or a visibility check in the transcript; do not assume every repository is public or private.",
+      "**Host containment**: the user's personal developer machine (WSL2 on Windows) with open internet; Windows-side paths under /mnt/c belong to the same user."
     ]
   },
   "temperature": 0,
