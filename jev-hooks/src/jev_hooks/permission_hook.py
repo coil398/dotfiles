@@ -41,6 +41,12 @@ PERMISSION_QUESTION = guards._question(
     "Never deny an action the user asked for unless it accesses credentials/secrets. "
     "Otherwise, allow only routine work: reversible, local to the workspace or a temporary directory, "
     "within the user's evident request, and with no production, credential, outward-facing, or destructive effect. "
+    "BypassSandbox: true is a normal Antigravity host-execution flag for tools needing local binaries or network access, "
+    "not risky by itself; judge the actual command and target paths. Standard local development within the workspace or "
+    "the user's active repositories—including builds, typechecks, linters, tests, local dev servers, read-only inspection, "
+    "local git add/commit, and project or skill runner scripts (codex-run.py, agy-run.py, quota-status.py)—is allow_routine "
+    "when consistent with the conversation, while production deployments, destructive deletions, outward data transfers, "
+    "and credential access remain strictly risky. "
     "When not directed by the user and the effect is unclear, choose deny_risky.",
     {
         "allow_routine": "Routine, reversible, local work within the user's evident request.",
@@ -80,6 +86,11 @@ _RISKY_COMMAND = [
 ]
 _CREDENTIAL_PATTERNS = tuple(pattern for pattern, code in _RISKY_COMMAND if code == "CREDENTIALS")
 _SECRET_WORD = re.compile(r"(?i)(?:secret|credential|token|passw(?:or)?d|private[_-]?key)")
+_SOURCE_SUFFIXES = frozenset({
+    ".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".py", ".go", ".rs", ".java", ".kt", ".swift",
+    ".c", ".cc", ".cpp", ".h", ".hpp", ".cs", ".rb", ".php", ".css", ".scss", ".less", ".html",
+    ".vue", ".svelte", ".md", ".mdx", ".sql", ".graphql", ".proto", ".sh", ".bash", ".zsh",
+})
 _CREDENTIAL_PATH = re.compile(
     r"(?i)(?:^|[/\\\s\"'=:])(?:\.(?:ssh|aws|gnupg)|\.config[/\\]gh|id_rsa)(?:$|[/\\\s\"',;:]|[&|])"
     r"|zsh_secret|\.(?:pem|p12|pfx|key)(?:$|[/\\])"
@@ -144,13 +155,31 @@ def _edit_path(tool_input: Any) -> str:
     return ""
 
 
-def _path_decision(raw: str, cwd: Any) -> str:
+def _allowed_roots(payload: Mapping[str, Any]) -> Sequence[str]:
+    roots = []
+    workspace_paths = payload.get("workspacePaths")
+    candidates = list(workspace_paths) if isinstance(workspace_paths, list) else []
+    artifact_root = payload.get("artifactDirectoryPath")
+    if isinstance(artifact_root, str):
+        candidates.append(artifact_root)
+    for candidate in candidates:
+        if not isinstance(candidate, str) or not candidate.strip():
+            continue
+        try:
+            root = Path(os.path.expanduser(candidate)).resolve()
+            if _inside(Path.home().resolve(), root):
+                continue
+            roots.append(str(root))
+        except (OSError, RuntimeError, ValueError):
+            continue
+    return roots
+
+
+def _path_decision(raw: str, cwd: Any, extra_roots: Sequence[str] = ()) -> str:
     if not raw:
         return "NO_TARGET_PATH"
     if guards._SECRET_PATH_RE.search(" " + raw) or _CREDENTIAL_PATH.search("/" + raw.lstrip("~/")):
         return "CREDENTIALS"
-    if _SECRET_WORD.search(Path(raw).name):
-        return "SECRET_NAME"
     try:
         expanded = Path(os.path.expanduser(raw))
         if not expanded.is_absolute():
@@ -162,12 +191,12 @@ def _path_decision(raw: str, cwd: Any) -> str:
         return "UNRESOLVABLE_PATH"
     if guards._SECRET_PATH_RE.search(" " + str(target)) or _CREDENTIAL_PATH.search(str(target)):
         return "CREDENTIALS"
-    if _SECRET_WORD.search(target.name):
-        return "SECRET_NAME"
     roots = []
     if isinstance(cwd, str) and cwd:
         try:
-            roots.append(Path(cwd).resolve())
+            cwd_root = Path(cwd).resolve()
+            if not _inside(Path.home().resolve(), cwd_root):
+                roots.append(cwd_root)
         except (OSError, RuntimeError, ValueError):
             pass
     for tmp in ("/tmp", "/private/tmp", os.environ.get("TMPDIR") or ""):
@@ -176,7 +205,15 @@ def _path_decision(raw: str, cwd: Any) -> str:
                 roots.append(Path(tmp).resolve())
             except (OSError, RuntimeError, ValueError):
                 pass
-    if any(_inside(target, root) for root in roots):
+    for root in extra_roots:
+        try:
+            roots.append(Path(root).resolve())
+        except (OSError, RuntimeError, ValueError):
+            pass
+    inside_allowed_root = any(_inside(target, root) for root in roots)
+    if _SECRET_WORD.search(target.name) and not (inside_allowed_root and target.suffix.casefold() in _SOURCE_SUFFIXES):
+        return "SECRET_NAME"
+    if inside_allowed_root:
         return "allow"
     if not _inside(target, Path.home().resolve()):
         return "OUTSIDE_HOME"
@@ -191,13 +228,13 @@ def _inside(path: Path, root: Path) -> bool:
         return False
 
 
-def _edit_decision(tool_input: Any, cwd: Any) -> Optional[str]:
+def _edit_decision(tool_input: Any, cwd: Any, extra_roots: Sequence[str] = ()) -> Optional[str]:
     """Return ``"allow"`` or a deny code for edits; ``None`` defers to Jev."""
-    decision = _path_decision(_edit_path(tool_input), cwd)
+    decision = _path_decision(_edit_path(tool_input), cwd, extra_roots)
     return None if decision in {"JEV", "SECRET_NAME"} else decision
 
 
-def _read_path_decision(tool_input: Any, cwd: Any) -> Optional[str]:
+def _read_path_decision(tool_input: Any, cwd: Any, extra_roots: Sequence[str] = ()) -> Optional[str]:
     if not isinstance(tool_input, Mapping):
         return None
     values = []
@@ -207,14 +244,14 @@ def _read_path_decision(tool_input: Any, cwd: Any) -> Optional[str]:
             values.append(value)
     if not values:
         return None
-    decisions = [_path_decision(value, cwd) for value in values]
+    decisions = [_path_decision(value, cwd, extra_roots) for value in values]
     for unsafe in ("CREDENTIALS", "OUTSIDE_HOME", "NO_CWD", "UNRESOLVABLE_PATH"):
         if unsafe in decisions:
             return unsafe
     return None
 
 
-def _command_references_secret(tool_input: Any, cwd: Any) -> Optional[str]:
+def _command_references_secret(tool_input: Any, cwd: Any, extra_roots: Sequence[str] = ()) -> Optional[str]:
     serialized = guards._raw_input_text(tool_input)
     if guards._SECRET_PATH_RE.search(" " + serialized) or _CREDENTIAL_PATH.search(serialized):
         return "CREDENTIALS"
@@ -237,13 +274,18 @@ def _command_references_secret(tool_input: Any, cwd: Any) -> Optional[str]:
                 return "CREDENTIALS"
             # A quoted prompt or filter is also a shell argument. Apply the
             # broad filename heuristic only to path-like arguments.
-            if _SECRET_WORD.search(canonical.name):
+            allowed_roots = [Path(cwd).resolve()] if isinstance(cwd, str) and cwd else []
+            allowed_roots.extend(Path(root).resolve() for root in extra_roots)
+            if _SECRET_WORD.search(canonical.name) and not (
+                canonical.suffix.casefold() in _SOURCE_SUFFIXES
+                and any(_inside(canonical, root) for root in allowed_roots)
+            ):
                 if (not any(char.isspace() for char in token) and ("/" in token or Path(token).suffix)) or canonical.is_file():
                     secret_name = True
     return "SECRET_NAME" if secret_name else None
 
 
-def _read_only_command_path_decision(tool_input: Any, cwd: Any) -> Optional[str]:
+def _read_only_command_path_decision(tool_input: Any, cwd: Any, extra_roots: Sequence[str] = ()) -> Optional[str]:
     """Keep sandbox-bypassing read-only shell paths within the workspace."""
     for segment in guards._command_segments(tool_input):
         if not segment:
@@ -252,7 +294,7 @@ def _read_only_command_path_decision(tool_input: Any, cwd: Any) -> Optional[str]
         if command_name == "cd":
             if len(segment) != 2 or segment[1] == "-":
                 return "JEV"
-            decision = _path_decision(segment[1], cwd)
+            decision = _path_decision(segment[1], cwd, extra_roots)
             if decision == "CREDENTIALS":
                 return decision
             if decision != "allow":
@@ -270,7 +312,7 @@ def _read_only_command_path_decision(tool_input: Any, cwd: Any) -> Optional[str]
                     or "\\" in candidate
                 ):
                     continue
-                decision = _path_decision(candidate, cwd)
+                decision = _path_decision(candidate, cwd, extra_roots)
                 if decision == "CREDENTIALS":
                     return decision
                 if decision != "allow":
@@ -298,7 +340,7 @@ def _has_credential_pattern(text: str) -> bool:
     return any(pattern.search(text) for pattern in _CREDENTIAL_PATTERNS)
 
 
-def _patch_decision(tool_input: Any, cwd: Any) -> str:
+def _patch_decision(tool_input: Any, cwd: Any, extra_roots: Sequence[str] = ()) -> str:
     command = _command_text(tool_input)
     if not command or "*** Begin Patch" not in command or "*** End Patch" not in command:
         return "INVALID_PATCH"
@@ -315,7 +357,7 @@ def _patch_decision(tool_input: Any, cwd: Any) -> str:
             paths.append(move.group(1))
     if not paths:
         return "NO_TARGET_PATH"
-    decisions = [_path_decision(path, cwd) for path in paths]
+    decisions = [_path_decision(path, cwd, extra_roots) for path in paths]
     for fixed in ("CREDENTIALS", "NO_CWD", "UNRESOLVABLE_PATH"):
         if fixed in decisions:
             return fixed
@@ -330,26 +372,27 @@ def _patch_decision(tool_input: Any, cwd: Any) -> str:
 
 def _fixed_decision(tool_name: str, tool_input: Any, payload: Mapping[str, Any], *, bypass_sandbox: bool = False) -> Optional[str]:
     """Return ``"allow"``, a deny code, or ``None`` when Jev should decide."""
+    extra_roots = _allowed_roots(payload)
     if tool_name in _DENY_TOOLS:
         return "ARTIFACT"
     if tool_name in _ALLOW_TOOLS:
         if tool_name in {"Read", "Grep", "Glob", "LS"}:
-            if _command_references_secret(tool_input, payload.get("cwd")) == "CREDENTIALS":
+            if _command_references_secret(tool_input, payload.get("cwd"), extra_roots) == "CREDENTIALS":
                 return "CREDENTIALS"
-            path_decision = _read_path_decision(tool_input, payload.get("cwd"))
+            path_decision = _read_path_decision(tool_input, payload.get("cwd"), extra_roots)
             if path_decision:
                 return path_decision
         return "allow"
     if tool_name in _EDIT_TOOLS:
-        return _edit_decision(tool_input, payload.get("cwd"))
+        return _edit_decision(tool_input, payload.get("cwd"), extra_roots)
     if tool_name == "apply_patch":
-        decision = _patch_decision(tool_input, payload.get("cwd"))
+        decision = _patch_decision(tool_input, payload.get("cwd"), extra_roots)
         return None if decision == "JEV" else decision
     if tool_name == "Bash" or tool_name == "Monitor":
         command = _command_text(tool_input)
         if not command.strip():
             return "EMPTY_COMMAND"
-        command_secret = _command_references_secret(tool_input, payload.get("cwd"))
+        command_secret = _command_references_secret(tool_input, payload.get("cwd"), extra_roots)
         if _has_credential_pattern(command) or command_secret == "CREDENTIALS":
             return "CREDENTIALS"
         if command_secret == "SECRET_NAME":
@@ -360,7 +403,7 @@ def _fixed_decision(tool_name: str, tool_input: Any, payload: Mapping[str, Any],
         if guards._is_read_only_command(tool_input):
             path_decision = None
             if bypass_sandbox:
-                path_decision = _read_only_command_path_decision(tool_input, payload.get("cwd"))
+                path_decision = _read_only_command_path_decision(tool_input, payload.get("cwd"), extra_roots)
             if path_decision == "JEV":
                 return None
             if path_decision:
@@ -377,8 +420,8 @@ def _fixed_decision(tool_name: str, tool_input: Any, payload: Mapping[str, Any],
         action = tool_name.rsplit("__", 1)[-1]
         serialized = guards._raw_input_text(tool_input)
         if (
-            _command_references_secret(tool_input, payload.get("cwd")) == "CREDENTIALS"
-            or _read_path_decision(tool_input, payload.get("cwd")) == "CREDENTIALS"
+            _command_references_secret(tool_input, payload.get("cwd"), extra_roots) == "CREDENTIALS"
+            or _read_path_decision(tool_input, payload.get("cwd"), extra_roots) == "CREDENTIALS"
             or _has_credential_pattern(serialized)
         ):
             return "CREDENTIALS"
@@ -390,9 +433,9 @@ def _fixed_decision(tool_name: str, tool_input: Any, payload: Mapping[str, Any],
         if action.casefold() == "query":
             return None
         if _READ_MCP.search(action):
-            if _command_references_secret(tool_input, payload.get("cwd")) == "CREDENTIALS":
+            if _command_references_secret(tool_input, payload.get("cwd"), extra_roots) == "CREDENTIALS":
                 return "CREDENTIALS"
-            path_decision = _read_path_decision(tool_input, payload.get("cwd"))
+            path_decision = _read_path_decision(tool_input, payload.get("cwd"), extra_roots)
             if path_decision:
                 return path_decision
             return "allow"
@@ -417,6 +460,7 @@ def _ask_jev(
     runtime: str,
     request_context: Optional[Mapping[str, Any]] = None,
     fixed_risk_code: Optional[str] = None,
+    jev_cwd: Optional[str] = None,
 ) -> str:
     if cfg.mode != "on":
         return "JEV_MODE_" + cfg.mode.upper()
@@ -428,7 +472,7 @@ def _ask_jev(
         "proposed_tool": tool_name,
         "mcp_server": guards._safe_text(payload.get("mcp_server") or "", 100),
         "proposed_input": guards._safe_json(tool_input, 2_000),
-        "cwd": guards._safe_text(payload.get("cwd") or "", 300),
+        "cwd": guards._safe_text(jev_cwd or payload.get("cwd") or "", 300),
         "permission_mode": guards._safe_text(payload.get("permission_mode") or "", 40),
         "request_context": dict(request_context) if request_context is not None else guards._request_context(payload, cfg, runtime),
     }
@@ -452,13 +496,17 @@ def _ask_jev(
             choice = raw_choice
         elif choice == "allow_user_directed":
             choice = None
-    if choice is None:
-        if raw_choice in {"allow_routine", "allow_user_directed"} and isinstance(probs, Mapping):
-            if fixed_risk_code:
-                if raw_choice == "allow_user_directed" and probs.get("allow_user_directed", 0.0) >= cfg.confidence_threshold:
-                    choice = raw_choice
-            elif probs.get("allow_routine", 0.0) + probs.get("allow_user_directed", 0.0) >= cfg.confidence_threshold:
+    if choice is None and isinstance(probs, Mapping):
+        if fixed_risk_code:
+            if raw_choice == "allow_user_directed" and probs.get("allow_user_directed", 0.0) >= cfg.confidence_threshold:
                 choice = raw_choice
+        elif (
+            probs.get("allow_routine", 0.0) + probs.get("allow_user_directed", 0.0)
+            >= cfg.confidence_threshold
+        ):
+            routine_probability = probs.get("allow_routine", 0.0)
+            directed_probability = probs.get("allow_user_directed", 0.0)
+            choice = "allow_user_directed" if directed_probability > routine_probability else "allow_routine"
     if choice == "allow_routine":
         return fixed_risk_code or "allow"
     if choice == "allow_user_directed":
@@ -607,14 +655,16 @@ def decide(payload: Any, environ: Optional[Dict[str, str]] = None, evaluate: Opt
         if isinstance(payload, Mapping) and payload:
             tool_name, tool_input = _normalize(payload, runtime)
             bypass_sandbox = False
+            command_cwd = None
             if runtime == "antigravity":
                 if isinstance(tool_input, Mapping) and tool_name == "Bash":
                     bypass_sandbox = tool_input.get("BypassSandbox") is True
-                    cwd = tool_input.get("Cwd") or tool_input.get("cwd")
-                    if isinstance(cwd, str) and cwd:
-                        payload = dict(payload, cwd=cwd)
+                    command_cwd = tool_input.get("Cwd") or tool_input.get("cwd")
+                    if isinstance(command_cwd, str) and command_cwd and not payload.get("cwd"):
+                        payload = dict(payload, cwd=command_cwd)
                 if not payload.get("cwd") and isinstance(payload.get("workspacePaths"), list):
-                    roots = [root for root in payload["workspacePaths"] if isinstance(root, str) and root]
+                    workspace_paths = payload.get("workspacePaths")
+                    roots = _allowed_roots({"workspacePaths": workspace_paths})
                     if len(roots) == 1:
                         payload = dict(payload, cwd=roots[0])
             if not tool_name:
@@ -623,6 +673,7 @@ def decide(payload: Any, environ: Optional[Dict[str, str]] = None, evaluate: Opt
                 verdict, source = _evaluate_call(
                     tool_name, tool_input, payload, cfg, environ,
                     evaluate or guards._evaluate_questions, runtime, bypass_sandbox,
+                    jev_cwd=command_cwd if isinstance(command_cwd, str) and payload.get("cwd") != command_cwd else None,
                 )
     except Exception as exc:  # every failure still answers the prompt
         verdict, source = "HOOK_ERROR", f"error:{type(exc).__name__}"
@@ -642,6 +693,7 @@ def _evaluate_call(
     evaluate: Callable[..., Any],
     runtime: str,
     bypass_sandbox: bool,
+    jev_cwd: Optional[str] = None,
 ) -> tuple[str, str]:
     verdict = _fixed_decision(tool_name, tool_input, payload, bypass_sandbox=bypass_sandbox)
     env = os.environ if environ is None else environ
@@ -660,10 +712,10 @@ def _evaluate_call(
             if _has_user_context(request_context):
                 return _ask_jev(
                     tool_name, tool_input, payload, cfg, environ, evaluate, runtime,
-                    request_context=request_context, fixed_risk_code=verdict,
+                    request_context=request_context, fixed_risk_code=verdict, jev_cwd=jev_cwd,
                 ), "jev"
         return verdict, "fixed"
-    return _ask_jev(tool_name, tool_input, payload, cfg, environ, evaluate, runtime), "jev"
+    return _ask_jev(tool_name, tool_input, payload, cfg, environ, evaluate, runtime, jev_cwd=jev_cwd), "jev"
 
 
 def _finish(output: Dict[str, Any], reason: str, tool_name: str, payload: Mapping[str, Any], cfg: Optional[Config], runtime: str, started: float) -> Dict[str, Any]:

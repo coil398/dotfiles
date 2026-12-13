@@ -204,6 +204,122 @@ class PermissionHookTest(unittest.TestCase):
         opencode = permission_hook.decide(opencode_payload, environ=off, runtime="opencode")
         self.assertEqual(opencode["effect"], "allow")
 
+    def test_antigravity_workspace_and_artifact_roots_allow_edits_without_widening_roots(self):
+        off = dict(self.env, JEV_HOOKS_MODE="off")
+        with tempfile.TemporaryDirectory(dir=Path.home()) as root:
+            first = str(Path(root) / "first")
+            second = str(Path(root) / "second")
+            artifact = str(Path(root) / "artifacts")
+            for workspace_paths, artifact_path, tool_name, args, expected in (
+                ([first, second], None, "write_file", {"Path": str(Path(second) / "src/out.ts")}, "allow"),
+                ([first], artifact, "edit_file", {"Path": str(Path(artifact) / "scratch.py")}, "allow"),
+                (["/"], None, "write_file", {"Path": str(Path(root) / "outside.txt")}, "ask"),
+                ([str(Path.home())], None, "write_file", {"Path": str(Path(root) / "outside.txt")}, "ask"),
+            ):
+                with self.subTest(workspace_paths=workspace_paths, artifact_path=artifact_path, tool_name=tool_name):
+                    payload = {
+                        "workspacePaths": workspace_paths,
+                        "toolCall": {"name": tool_name, "args": args},
+                    }
+                    if artifact_path:
+                        payload["artifactDirectoryPath"] = artifact_path
+                    result = permission_hook.decide(payload, environ=off, runtime="antigravity")
+                    self.assertEqual(result["decision"], expected)
+
+            for secret_path in (str(Path(second) / ".env"), str(Path(artifact) / "credentials.json")):
+                with self.subTest(secret_path=secret_path):
+                    payload = {
+                        "workspacePaths": [first, second],
+                        "artifactDirectoryPath": artifact,
+                        "toolCall": {"name": "write_file", "args": {"Path": secret_path}},
+                    }
+                    result = permission_hook.decide(payload, environ=off, runtime="antigravity")
+                    self.assertEqual(result["decision"], "deny")
+                    self.assertIn("CREDENTIALS", result["reason"])
+
+    def test_antigravity_run_command_cannot_widen_cwd_with_tool_input(self):
+        off = dict(self.env, JEV_HOOKS_MODE="off")
+        for bypass_sandbox in (False, True):
+            with self.subTest(bypass_sandbox=bypass_sandbox):
+                payload = {
+                    "cwd": self.cwd,
+                    "toolCall": {"name": "run_command", "args": {
+                        "CommandLine": "cat ~/x/set_tokens.sh", "Cwd": "/", "BypassSandbox": bypass_sandbox,
+                    }},
+                }
+                result = permission_hook.decide(payload, environ=off, runtime="antigravity")
+                self.assertEqual(result["decision"], "ask")
+
+    def test_antigravity_workspace_home_ancestor_does_not_allow_home_edit(self):
+        off = dict(self.env, JEV_HOOKS_MODE="off")
+        payload = {
+            "workspacePaths": [str(Path.home().resolve().parent)],
+            "toolCall": {"name": "write_file", "args": {
+                "Path": str(Path.home() / ".bashrc"), "Content": "x",
+            }},
+        }
+        result = permission_hook.decide(payload, environ=off, runtime="antigravity")
+        self.assertEqual(result["decision"], "ask")
+
+    def test_antigravity_cwd_inferred_from_single_workspace_with_artifact_root(self):
+        off = dict(self.env, JEV_HOOKS_MODE="off")
+        with tempfile.TemporaryDirectory() as workspace, tempfile.TemporaryDirectory() as artifact:
+            payload = {
+                "workspacePaths": [workspace],
+                "artifactDirectoryPath": artifact,
+                "toolCall": {"name": "write_file", "args": {"Path": "src/out.py", "Content": "x"}},
+            }
+            result = permission_hook.decide(payload, environ=off, runtime="antigravity")
+        self.assertEqual(result["decision"], "allow")
+
+    def test_antigravity_source_secret_words_only_defer_outside_allowed_roots(self):
+        off = dict(self.env, JEV_HOOKS_MODE="off")
+        inside = Path(self.cwd) / "src"
+        for relative in ("tokens.ts", "password_reset.py"):
+            with self.subTest(relative=relative):
+                payload = {
+                    "workspacePaths": [self.cwd],
+                    "toolCall": {"name": "edit_file", "args": {"Path": str(inside / relative)}},
+                }
+                self.assertEqual(permission_hook.decide(payload, environ=off, runtime="antigravity"), {"decision": "allow"})
+
+        cases = (
+            (str(Path(self.cwd) / "config/api_token.json"), [self.cwd]),
+            (str(Path.home() / "outside/password_reset.py"), [self.cwd]),
+        )
+        for path, roots in cases:
+            with self.subTest(path=path):
+                payload = {
+                    "workspacePaths": roots,
+                    "toolCall": {"name": "write_file", "args": {"Path": path}},
+                }
+                self.assertEqual(permission_hook.decide(payload, environ=off, runtime="antigravity"), {"decision": "ask"})
+
+    def test_split_vote_allow_sum_recovers_only_without_fixed_risk(self):
+        split = SimpleNamespace(
+            status="ok",
+            result=SimpleNamespace(answers={"permission": SimpleNamespace(
+                choice="deny_risky", confidence=0.02,
+                probabilities={"allow_routine": 0.33, "allow_user_directed": 0.32, "deny_risky": 0.35},
+            )}),
+        )
+        routine = self._decide(
+            "Bash", {"command": "make build"}, evaluate=lambda *a, **k: split,
+        )[0]
+        self.assertEqual(routine["behavior"], "allow")
+
+        fixed_payload = {
+            "toolCall": {"name": "run_command", "args": {
+                "CommandLine": "rm -rf /tmp/permission-probe", "BypassSandbox": True,
+            }},
+            "lastUserInput": "Remove the requested probe directory",
+        }
+        fixed = permission_hook.decide(
+            fixed_payload, environ=self.env,
+            evaluate=lambda *a, **k: split, runtime="antigravity",
+        )
+        self.assertEqual(fixed, {"decision": "ask"})
+
     def test_shared_launcher_keeps_claude_decisions(self):
         launcher = Path(__file__).resolve().parents[3] / "permission-launcher.sh"
         payload = {"tool_name": "Bash", "tool_input": {"command": "ls"}, "cwd": self.cwd}
@@ -637,6 +753,8 @@ class PermissionHookTest(unittest.TestCase):
                 result = permission_hook.decide(payload, environ=off, runtime="antigravity")
                 if name == "read_file":
                     self.assertEqual(result, {"decision": "allow"})
+                elif name == "run_command" or (name == "write_file" and args["Path"] == "src/password_reset.py"):
+                    self.assertEqual(result, {"decision": "allow"})
                 else:
                     self.assertEqual(result, {"decision": "ask"})
 
@@ -785,8 +903,8 @@ class PermissionHookTest(unittest.TestCase):
         split_out = permission_hook.decide(payload, environ=self.env, evaluate=lambda *a, **k: split)
         self.assertEqual(split_out["hookSpecificOutput"]["decision"]["behavior"], "deny")
 
-    def test_low_confidence_deny_risky_cannot_be_overridden_by_allow_sum(self):
-        evaluation = SimpleNamespace(status="ok", result=SimpleNamespace(answers={"permission": SimpleNamespace(choice="deny_risky", confidence=0.1, probabilities={"allow_routine": 0.30, "allow_user_directed": 0.30, "deny_risky": 0.40})}))
+    def test_low_confidence_allow_sum_below_threshold_stays_denied(self):
+        evaluation = SimpleNamespace(status="ok", result=SimpleNamespace(answers={"permission": SimpleNamespace(choice="deny_risky", confidence=0.1, probabilities={"allow_routine": 0.30, "allow_user_directed": 0.29, "deny_risky": 0.41})}))
         out = self._decide("Bash", {"command": "make build"}, evaluate=lambda *a, **k: evaluation)[0]
         self.assertEqual(out["behavior"], "deny")
 
