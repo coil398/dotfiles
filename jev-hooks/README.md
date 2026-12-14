@@ -66,7 +66,7 @@ Antigravity（`antigravity` / `agy`）のStopはtranscriptの最新ユーザー�
 
 `src/jev_hooks/permission_hook.py` はClaude Code、Codex、Cursor、Devin、Grok、OpenCode、Antigravity向け許可判定の共通原本です。実登録はAntigravityの `PreToolUse` に行います。`update_steps` などの定型操作はローカルで `allow`、認証情報や `Artifact` などのハード拒否は理由付きで `deny` を返します。
 
-`BypassSandbox: true` のコマンドは、ローカル規則で確定するハード拒否などを除き、Jev判定に回します。判定に使うのは、秘密値を除去したコマンド、`lastUserInput`、`transcriptPath` から得た直近のユーザー発話などの要約です。Jevが十分なconfidenceで許可すれば `allow` を返し、API障害、キーなし、`off`、`observe`、低confidence、未判定では標準の承認フローに委ねる `ask` を返します。ローカル規則はモードやキーの有無にかかわらず適用します。
+Antigravityの非委譲呼出しで追加する `BypassSandbox: true` の固定許可は明示したコマンドに限ります。信頼済みSkill runnerは登録済みスクリプトへの絶対パスまたは `~/` パスを指定し、環境変数代入、展開、リダイレクトを含まない単一コマンドだけを許可します。テスト・チェックは `python -m unittest/pytest`、`pytest`、`cargo test/check/clippy`、npm系の `test`、`go test` に限定し、実行ディレクトリとパス引数がホーム配下で認証情報を指さないことを確認します。非委譲の `write_file` / `edit_file` は `~/.ai-runs` 内の安全なファイルも扱います。そのほかは既存のローカル規則で評価し、規則に該当しない呼出しはJev判定に回します。判定には秘密値を除去したコマンド、`lastUserInput`、`transcriptPath` から得た直近のユーザー発話と、Antigravityの直前のアシスタント文脈を使います。委譲runnerと他のランタイムにはこれらの固定許可を適用しません。
 
 ## 設定
 

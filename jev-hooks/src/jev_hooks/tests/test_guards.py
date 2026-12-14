@@ -5,6 +5,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
@@ -156,6 +157,26 @@ class GuardTests(unittest.TestCase):
             self.assertFalse(guards._is_read_only_command({"command": command}), command)
         self.assertTrue(guards._is_read_only_command({"command": "rg -n pytest README.md"}))
         self.assertTrue(guards._is_read_only_command({"command": "rg 'a > b' README.md"}))
+
+    def test_shared_read_allowlists_remain_at_head_scope(self):
+        self.assertEqual(guards._READ_COMMANDS, {"cat", "cd", "grep", "head", "ls", "pwd", "rg", "stat", "tail", "which"})
+        self.assertEqual(guards._READ_GIT_COMMANDS, {"diff", "log", "rev-parse", "show", "status"})
+        self.assertFalse(guards._is_test_invocation(["cargo", "check"]))
+        self.assertFalse(guards._is_test_invocation(["cargo", "clippy"]))
+
+    def test_recent_assistant_context_is_antigravity_only(self):
+        from jev_hooks import transcript
+
+        ctx = SimpleNamespace(
+            user_messages=[], tool_records=[], window_truncated=False,
+            prior_assistant_text="active repository context", last_assistant_text="assistant text",
+        )
+        payload = {"transcript_path": str(self.root / "transcript.jsonl")}
+        with patch.object(transcript, "load_antigravity_context", return_value=ctx), patch.object(transcript, "load_turn_context", return_value=ctx):
+            agy = guards._transcript_context(payload, self.cfg, "antigravity")
+            claude = guards._transcript_context(payload, self.cfg, "claude")
+        self.assertEqual(agy["recent_assistant_context"], "active repository context")
+        self.assertNotIn("recent_assistant_context", claude)
 
     def test_searching_for_test_name_is_not_a_test_invocation(self):
         payload = {"tool_name": "Bash", "tool_input": {"command": "rg -n pytest README.md"}}

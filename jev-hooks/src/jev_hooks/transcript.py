@@ -87,6 +87,7 @@ class TurnContext:
     user_messages: List[UserMessage] = field(default_factory=list)
     assistant_messages_in_turn: int = 0
     last_assistant_text: Optional[str] = None
+    prior_assistant_text: Optional[str] = None
     tool_records: List[ToolRecord] = field(default_factory=list)
     files_changed: List[str] = field(default_factory=list)
     hook_prompts_in_turn: int = 0
@@ -1057,6 +1058,8 @@ def parse_antigravity_lines(
         if kind == "CHECKPOINT":
             ctx.compaction_seen = True
         if idx < start:
+            if kind == "PLANNER_RESPONSE" and isinstance(obj.get("content"), str) and obj["content"].strip():
+                ctx.prior_assistant_text = obj["content"].strip()
             continue
         content = obj.get("content")
         body = content.strip() if isinstance(content, str) else ""

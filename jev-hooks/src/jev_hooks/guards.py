@@ -460,6 +460,8 @@ def _transcript_context(payload: Mapping[str, Any], cfg: Config, runtime: str) -
     messages = [m.text for m in ctx.user_messages[-6:] if isinstance(m.text, str)]
     if messages:
         result["recent_user_requests"] = [_safe_text(message, 350) for message in messages]
+    if runtime == "antigravity" and isinstance(ctx.prior_assistant_text, str) and ctx.prior_assistant_text.strip():
+        result["recent_assistant_context"] = _safe_text(ctx.prior_assistant_text, 400)
     failures = [record for record in ctx.tool_records[-8:] if record.ok is False]
     failures = [record for record in failures if not _excluded_action_reason(record.kind, {"summary": record.summary, "failure": record.failure_head})]
     if failures:
