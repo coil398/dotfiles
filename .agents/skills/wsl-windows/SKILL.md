@@ -69,6 +69,8 @@ printf '%s\n' "$WIN_PROJECT"
 
 ## PowerShell 5.1 から Windows コマンドを調べる
 
+WSLから `powershell.exe` または `cmd.exe` を実行するときは、標準入力待ちによるハングを防ぐため、PowerShellには `-NoProfile -NonInteractive` を付け、どちらも `< /dev/null` で標準入力を閉じる。
+
 PowerShell 5.1 の `$ErrorActionPreference = 'Stop'` は、native executable の stderr を `NativeCommandError` として扱い、process exit code を読む前に script を止めることがある。stderr が出たことと native process の exit code が nonzero であることは別に判定する。
 
 - stdout と stderr を別々に保存し、直接 `&` で起動するなら狭い範囲だけ `$ErrorActionPreference = 'Continue'` にして、実行直後に `$LASTEXITCODE` を退避する。前の設定値は `finally` で戻す。

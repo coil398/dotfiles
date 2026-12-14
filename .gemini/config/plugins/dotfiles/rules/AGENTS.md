@@ -20,8 +20,10 @@
 
 作業を分けるときは、各単位を1つの関心事とし、他の単位と重ならないファイル範囲を割り当てます。担当者が単独で実行できる確認コマンドを定め、親の会話文脈がなくても依頼文だけで作業できる内容にします。親が完了条件を書けない単位はLuna・Sonnetに渡さず、先に調査を切り出すかSolに渡します。並列化は、書き込むファイル、共有契約、生成物、実装順序が競合しない場合に限ります。競合する作業は1人にまとめるか直列にします。前提違いが返ったら、担当者に範囲を広げさせず、親が計画を直します。計画の反証をOpusの「前提検証・反証」に依頼するときは、分割案（単位・担当・完了条件）も渡します。分割・引き継ぎは `~/.agents/skills/delegation/references/implementation-delegation.md` に従います。
 
-実装を受け入れる前に、実装担当とは別の担当者による独立レビューを必ず行います。通常はOpusに `dotfiles:claude` の「独立レビュー」を依頼します。Claudeの両枠が尽きたらCodex枠がある場合はSol（設計・広範囲ならAstra）、Codex枠も尽きたらCarbon（`consult`）を使います。共有 `reviewer` の2体構成でClaudeの両枠またはCodex枠の片方が尽きた場合は、モデル未指定の枠に限って欠けた側をCarbon（`consult`）で補い、明示されたモデルを起動できない場合は未完了として返します。Claudeの両枠とCodex枠がどちらも尽きた場合はCarbon単独の独立評価として受け入れます。代替モデル・体数と理由を結果に記します。親が実行したテスト・確認の結果を依頼に含めます。大きい差分、またはsecurity・データ・並行処理に関わる高リスクの差分は、受け入れ前にAstraへ `dotfiles:codex` の `review_wide` による最終監査を依頼します。Codex枠が尽きたらClaudeの両枠のどちらかが残っていればOpus、Claudeの両枠も尽きたらCarbon（`consult`）を使います。それ以外の差分にはAstraの最終監査を使いません。
+実装を受け入れる前に、実装担当とは別の担当者による独立レビューを必ず行います。通常はOpusに `dotfiles:claude` の「独立レビュー」を依頼します。Claudeの両枠が尽きたらCodex枠がある場合はSol（設計・広範囲ならAstra）、Codex枠も尽きたらCarbon（`consult`）を使います。共有 `reviewer` の2体構成でClaudeの両枠またはCodex枠の片方が尽きた場合は、モデル未指定の枠に限って欠けた側をCarbon（`consult`）で補い、明示されたモデルを起動できない場合は未完了として返します。Claudeの両枠とCodex枠がどちらも尽きた場合はCarbon単独の独立評価として受け入れます。代替モデル・体数と理由を結果に記します。親が実行したテスト・確認の結果を依頼に含めます。大きい差分、またはsecurity・データ・並行処理に関わる高リスクの差分は、受け入れ前にAstraへ `dotfiles:codex` の `review_wide` による最終監査を原則1回依頼します。依頼では現実に成立する重大な実害に絞り、理論上の端のケースを完了阻害にしないよう明示します。Astraの指摘を修正した後はAstraによる再監査を反復せず、親が実差分とテストで確認して収束させます（大きな設計変更を伴う場合を除く）。Codex枠が尽きたらClaudeの両枠のどちらかが残っていればOpus、Claudeの両枠も尽きたらCarbon（`consult`）を使います。それ以外の差分にはAstraの最終監査を使いません。
+
+独立レビュー・最終監査と修正の反復上限、2周目以降のスコープ限定、および既PASS評価者の再実行省略は `~/.agents/skills/delegation/references/implementation-delegation.md` の「再実装」に従います。
 
 Solが同じ問題で2回失敗したら、同じ依頼を繰り返さず、親が失敗内容と原因の見立てを整理してAstraに `dotfiles:codex` の `architecture`（読み取りのみ）で相談します。Codex枠が尽きたらClaudeの両枠のどちらかが残っていればOpus、Claudeの両枠も尽きたらCarbon（`consult`）を使います。実装は引き継がせず、相談結果をもとに親が計画を直します。
 
-runnerの起動・待機・受領は `~/.gemini/config/plugins/dotfiles/runner-launch.md` に従います。custom agent（`--agent`、`.agents/agents/*.md`、ACPの `_meta.antigravity.systemPrompt`）を使わず、`swarm` と `agy -p` によるagyの入れ子起動も使いません。
+runnerの起動・待機・受領は `~/.gemini/config/plugins/dotfiles/runner-launch.md` に従います。custom agent（`--agent`、`.agents/agents/*.md`、ACPの `_meta.antigravity.systemPrompt`）を使わず、`swarm` と `agy -p` によるagyの入れ子起動も使いません。終了を待つ通常コマンドを `run_command` でバックグラウンド化する場合（`IsDaemon: false`）は、`NotificationTimeoutSeconds` を必ず設定し、通知時点で進捗のない通常コマンドは打ち切るか代替手段へ切り替えて無期限待機を防ぎます。

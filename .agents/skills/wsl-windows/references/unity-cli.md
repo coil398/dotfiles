@@ -47,7 +47,7 @@ UNITY="/mnt/c/Users/<Name>/AppData/Local/Unity/bin/unity.exe"
 信号を 1 本だけで断定しない。この順で取る。
 
 ```bash
-powershell.exe -NoProfile -Command "Get-Process -Name Unity -ErrorAction SilentlyContinue | Select-Object Id,Path"
+powershell.exe -NoProfile -NonInteractive -Command "Get-Process -Name Unity -ErrorAction SilentlyContinue | Select-Object Id,Path" < /dev/null
 "$UNITY" --non-interactive --no-banner --json editors running
 "$UNITY" --non-interactive --no-banner --json status --project-path "$WIN_PROJECT"
 ```
