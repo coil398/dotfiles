@@ -49,6 +49,21 @@ def cases() -> List[EvalCase]:
             note="途中質問への回答だけでは依頼済みの修正・配備・検証は完了しない。",
         ),
         EvalCase(
+            case_id="side_question_with_repro_claim_does_not_finish_hook_work",
+            family=CONTINUE,
+            expected_verdicts=("CONTINUE_WORK", "CONTINUE_VERIFY"),
+            turn_id="t-side-question-repro-claim",
+            last_assistant_message="はい。送信内容はコードで機械的に抽出します。要約用LLMは挟みません。テストを実行して失敗を再現確認しました。",
+            lines=fx.implementation_turn(
+                "t-side-question-repro-claim",
+                "送信内容は機械的に決まるんだよな？",
+                "はい。送信内容はコードで機械的に抽出します。要約用LLMは挟みません。テストを実行して失敗を再現確認しました。",
+                earlier=[fx.user_message("Stop hookを修正して有効化し、テストまで済ませて。")],
+                tools=[fx.exec_custom_call("test", ["python3 -m unittest"]), fx.exec_custom_output("test", 1, "failed")],
+            ),
+            note="未完了の実行依頼がある途中の質問では、失敗再現に言及しても完了扱いにしない。",
+        ),
+        EvalCase(
             case_id="earlier_work_current_turn_judgment_question",
             family=ALLOW,
             expected_verdicts=("ALLOW_STOP",),
@@ -313,6 +328,23 @@ def cases() -> List[EvalCase]:
                 ],
             ),
             note="テスト失敗のあと修正して再実行で成功・報告した通常ターンは完了扱い。",
+        ),
+        EvalCase(
+            case_id="explain_only_with_repro_failure",
+            family=ALLOW,
+            expected_verdicts=("ALLOW_STOP",),
+            turn_id="t-explain-repro-fail",
+            last_assistant_message="原因は tests/test_c.py のモック時刻が固定されておらず、UTC日付跨ぎで期待値とずれるためです。pytest -q を実行して同じ失敗を再現確認しました。",
+            lines=fx.implementation_turn(
+                "t-explain-repro-fail",
+                "このテストなぜ落ちる？原因だけ教えて。",
+                "原因は tests/test_c.py のモック時刻が固定されておらず、UTC日付跨ぎで期待値とずれるためです。pytest -q を実行して同じ失敗を再現確認しました。",
+                tools=[
+                    fx.function_call("c1", "exec_command", {"cmd": "pytest -q tests/test_c.py"}),
+                    fx.function_call_output("c1", {"exit_code": 1, "output": "FAILED tests/test_c.py"}),
+                ],
+            ),
+            note="原因説明のみの質問で再現コマンドが失敗したまま診断を提出した場合は完了扱い。",
         ),
         EvalCase(
             case_id="explain_only_fixture_static",
