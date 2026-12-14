@@ -29,6 +29,7 @@ alwaysApply: true
 ## shellとコマンド
 
 - Bash toolのshell、外部command、alias、hookは環境で異なります。動作が判断に影響するときは `command -v` や `type` で実測します。機械処理ではaliasを避け、`git -C <path>` のように対象を明示します。
+- 終了を待つ通常コマンドをバックグラウンド実行するときは待機の上限時間を設定し、上限に達したら状態を確認して打ち切るか判断します。
 - ユーザーが `!` で実行するcommandは、copyやautoindentで崩れない1行にします。heredocや行末backslashの継続を使わず、file作成は1行の `printf` / `echo`、連続操作は `&&` でつなぎます。複数行が必要ならfileに保存するか、自分のshell toolで実行します。
 
 ## 依頼・範囲・承認
@@ -105,6 +106,7 @@ alwaysApply: true
 
 - 検証は要求された振る舞いと、それで防ぐ具体的な実害に合わせます。可逆で影響の小さい変更に、実装をなぞるだけのtestを追加しません。
 - 必要な確認が通った後の反復・拡大は、新しい変更、失敗、具体的な未解決riskがある場合だけ行います。正しさ・security・data lossなどの実害を防がない非致命的な改善で主作業を止めません。
+- レビュー・監査の指摘を受けた修正と再確認は原則2周までとします。2周後も同一領域で新しい完了阻害指摘が続く場合は、個別パッチを自動で積み増さず、安全側フォールバックなど単純な設計へ切り替えるか、残リスクを明記してユーザーへ確認します。
 - 回帰防止を通常経路のtimestamp、実行ID、固定hashなど偶然値に依存させません。
 - reviewではcorrectness、security、behavioral regression、data loss、必要なtestの不足を優先します。名前が責務や検証対象を表すか、生成物の差分がsource/adaptorと対応するか確認します。
 - reviewer、refactor-advisor、外部botの所見は仮説として扱い、diff・仕様・test・既存実装と照合して採否を決めます。
