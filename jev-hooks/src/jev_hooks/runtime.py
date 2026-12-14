@@ -8,6 +8,7 @@ from typing import Any, Dict, Mapping, Optional
 
 from . import guards
 from .config import Config, load_config
+from .permission_hook import decide
 
 _KNOWN_RUNTIMES = {"claude", "codex", "cursor", "grok"}
 _MAX_OUTPUT_CONTEXT_CHARS = 1_600
@@ -61,7 +62,12 @@ def evaluate_event(runtime_name: str, payload: Mapping[str, Any], environ: Optio
             return {}
         raw_event = _event(runtime_name, payload)
         if runtime_name == "claude" and raw_event == "PermissionRequest":
-            return {} if cfg.mode == "observe" else _permission_request_output(payload)
+            if cfg.mode == "observe":
+                return {}
+            compound_output = _permission_request_output(payload)
+            if compound_output:
+                return compound_output
+            return decide(payload, environ=environ, runtime="claude")
         event = guards.normalize_event(runtime_name, raw_event)
         if not event or event == "Stop":
             # The established Stop adapters own their existing behavior.

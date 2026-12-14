@@ -435,7 +435,7 @@
         ]
       },
       {
-        "matcher": "Bash",
+        "matcher": "Bash|Monitor|Edit|Write|MultiEdit|NotebookEdit|WebFetch|mcp__.*",
         "hooks": [
           {
             "type": "command",
