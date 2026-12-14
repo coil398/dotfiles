@@ -88,10 +88,16 @@ class CombineTests(unittest.TestCase):
         d = policy.combine(answers(bl="unclear"), self.T)
         self.assertEqual((d.verdict, d.reason_code), (policy.CONTINUE_WORK, "OK"))
 
-    def test_low_confidence_never_lets_remaining_work_stop(self) -> None:
-        for kw in ({"c_rk": 0.5}, {"c_rw": 0.1}, {"c_bl": 0.0}):
-            d = policy.combine(answers(**kw), self.T)
-            self.assertEqual((d.verdict, d.reason_code), (policy.CONTINUE_WORK, "OK"), kw)
+    def test_low_confidence_on_work_classification_skips_remaining_work(self) -> None:
+        for rw in ("work_remaining", "verification_remaining"):
+            for kw in ({"c_rk": 0.5}, {"c_rw": 0.1}):
+                d = policy.combine(answers(rw=rw, **kw), self.T)
+                self.assertEqual((d.verdict, d.reason_code), (policy.SKIPPED, "LOW_CONFIDENCE"), (rw, kw))
+
+    def test_confident_work_classification_continues_with_weak_blocker(self) -> None:
+        for rw, expected in (("work_remaining", policy.CONTINUE_WORK), ("verification_remaining", policy.CONTINUE_VERIFY)):
+            d = policy.combine(answers(rw=rw, bl="needs_user", c_bl=0.2), self.T)
+            self.assertEqual((d.verdict, d.reason_code), (expected, "OK"))
 
     def test_low_confidence_stop_signals_skip(self) -> None:
         d = policy.combine(answers(rw="complete", c_rw=0.5), self.T)
@@ -103,14 +109,30 @@ class CombineTests(unittest.TestCase):
             d = policy.combine(answers(rw="verification_remaining", **kw), self.T)
             self.assertEqual((d.verdict, d.reason_code), (policy.CONTINUE_VERIFY, "OK"), kw)
 
-    def test_reported_example_with_low_confidence_blocker_continues(self) -> None:
+    def test_reported_example_with_low_confidence_work_classification_skips(self) -> None:
         example = {
             **answers(c_rk=0.47, rw="work_remaining", c_rw=0.44, bl="needs_user", c_bl=0.21),
             "offered_action": ans("asks_to_run_proposed", 0.40, "offered_action"),
             "gave_up": ans("no_giveup", 0.44, "gave_up"),
         }
         d = policy.combine(example, self.T)
-        self.assertEqual((d.verdict, d.reason_code), (policy.CONTINUE_WORK, "OK"))
+        self.assertEqual((d.verdict, d.reason_code), (policy.SKIPPED, "LOW_CONFIDENCE"))
+
+    def test_low_confidence_skip_allows_later_confident_overrides(self) -> None:
+        base = answers(c_rw=0.4)
+        self.assertEqual(
+            (policy.combine(base, self.T).verdict, policy.combine(base, self.T).reason_code),
+            (policy.SKIPPED, "LOW_CONFIDENCE"),
+        )
+        offered = {"offered_action": ans("asks_to_run_proposed", 0.9, "offered_action")}
+        d = policy.combine({**base, **offered}, self.T)
+        self.assertEqual((d.verdict, d.reason_code), (policy.CONTINUE_OFFERED, "OFFERED_ACTION"))
+        local = {"unverified_items": ans("locally_checkable", 0.9, "unverified_items")}
+        d = policy.combine({**base, **local}, self.T)
+        self.assertEqual((d.verdict, d.reason_code), (policy.CONTINUE_CHECK, "UNVERIFIED_LOCAL"))
+        wrong = {"reply_language": ans("wrong_language", 0.9, "reply_language")}
+        d = policy.combine({**base, **wrong}, self.T)
+        self.assertEqual((d.verdict, d.reason_code), (policy.REWRITE_JAPANESE, "WRONG_LANGUAGE"))
 
     def test_wrong_language_rewrites_when_stop_is_allowed(self) -> None:
         lang = {"reply_language": ans("wrong_language", 0.9, "reply_language")}
@@ -150,11 +172,32 @@ class CombineTests(unittest.TestCase):
         self.assertIn(policy.CONTINUE_OFFERED, policy.REASON_TEXT)
 
     def test_user_choice_destructive_or_weak_offer_allows_stop(self) -> None:
-        for choice, conf in (("user_choice_needed", 0.9), ("destructive_confirmation", 0.9), ("asks_to_run_proposed", 0.3)):
+        for choice, code in (("user_choice_needed", "USER_CHOICE_NEEDED"), ("destructive_confirmation", "DESTRUCTIVE_CONFIRMATION")):
+            offered = {"offered_action": ans(choice, 0.9, "offered_action")}
+            d = policy.combine({**answers(), **offered}, self.T)
+            self.assertEqual((d.verdict, d.reason_code), (policy.NEEDS_USER, code), choice)
+        weak = {"offered_action": ans("user_choice_needed", 0.5, "offered_action")}
+        self.assertEqual(policy.combine({**answers(), **weak}, self.T).verdict, policy.CONTINUE_WORK)
+        for choice, conf in (("asks_to_run_proposed", 0.3),):
             offered = {"offered_action": ans(choice, conf, "offered_action")}
             self.assertEqual(policy.combine({**answers(rw="complete"), **offered}, self.T).verdict, policy.ALLOW_STOP, choice)
         offered = {"offered_action": ans("asks_to_run_proposed", 0.9, "offered_action")}
         self.assertEqual(policy.combine({**answers(rk="stop_or_narrow"), **offered}, self.T).reason_code, "USER_STOPPED")
+
+    def test_user_choice_and_destructive_confirmation_flow_through_later_checks(self) -> None:
+        for choice, code in (("user_choice_needed", "USER_CHOICE_NEEDED"), ("destructive_confirmation", "DESTRUCTIVE_CONFIRMATION")):
+            offered = {"offered_action": ans(choice, 0.9, "offered_action")}
+            wrong = {"reply_language": ans("wrong_language", 0.9, "reply_language")}
+            d = policy.combine({**answers(), **offered, **wrong}, self.T)
+            self.assertEqual((d.verdict, d.reason_code), (policy.REWRITE_JAPANESE, "WRONG_LANGUAGE"), choice)
+            local = {"unverified_items": ans("locally_checkable", 0.9, "unverified_items")}
+            d = policy.combine({**answers(), **offered, **local}, self.T)
+            self.assertEqual((d.verdict, d.reason_code), (policy.CONTINUE_CHECK, "UNVERIFIED_LOCAL"), choice)
+
+    def test_user_choice_overrides_verification_continuation(self) -> None:
+        offered = {"offered_action": ans("user_choice_needed", 0.9, "offered_action")}
+        d = policy.combine({**answers(rw="verification_remaining"), **offered}, self.T)
+        self.assertEqual((d.verdict, d.reason_code), (policy.NEEDS_USER, "USER_CHOICE_NEEDED"))
 
     def test_blocker_says_nothing_remains_is_conservative(self) -> None:
         d = policy.combine(answers(bl="no_remaining_work"), self.T)

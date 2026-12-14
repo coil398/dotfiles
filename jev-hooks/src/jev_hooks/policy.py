@@ -34,7 +34,7 @@ VERDICTS = (CONTINUE_WORK, CONTINUE_VERIFY, CONTINUE_CHECK, CONTINUE_OFFERED, CO
 USER_MESSAGE_CHARS = 100
 FINAL_MESSAGE_CHARS = 2000
 COMPACTED_CONTEXT_CHARS = 600
-MAX_USER_MESSAGES = 8
+MAX_USER_MESSAGES = 4
 # Continuations for giving up early, per request, inside the overall limit.
 MAX_RETRY_CONTINUATIONS = 2
 
@@ -43,16 +43,18 @@ QUESTIONS = {
     "request_kind": {
         "type": "choice",
         "instructions": (
-            "Considering the whole quoted conversation (the original task plus later user "
-            "messages), what does the user's currently effective request ask the agent to do? "
-            "A user question or correction about an in-progress task (for example asking why "
-            "the agent restricted something) keeps that task in force; it does not turn the "
-            "request into explanation-only. This also applies when a later question asks why "
-            "a restriction was added after an earlier implementation: if the agent's answer "
-            "admits that the restriction was unnecessary or failed the original requirement, "
-            "the earlier execution request remains active unless the user explicitly asks for "
-            "an explanation only. A proposed corrective change is still work to do. "
-            "An explicit stop, pause, or scope reduction overrides earlier execution requests."
+            "Judge the current turn as the primary request. Earlier user messages are background "
+            "only to resolve references or omitted context. execution_records_current_turn contains "
+            "no tool runs, file changes, or completion reports from earlier turns, so zero current-turn "
+            "tool runs is not evidence that an earlier execution request is unfinished. If the current "
+            "turn is an independent question, status/feasibility check, or request for a judgment or "
+            "direction, including asking how to fix something, and the final answer gives the requested "
+            "explanation or direction, classify it as explanation-only when no current-turn tool failed. "
+            "Giving a fix method is itself the requested deliverable, not an admission of an unfixed error. "
+            "By contrast, an agent admitting its in-progress implementation violates the original "
+            "requirement or added an unnecessary restriction is a correction and remains execution work. "
+            "A question-only answer after a failed current-turn tool "
+            "also leaves the execution request active. An explicit stop or scope reduction overrides it."
         ),
         "criteria": {
             "execute_work": (
@@ -61,8 +63,12 @@ QUESTIONS = {
             ),
             "explain_or_plan_only": (
                 "Only answer, explain, review, or produce a plan. The user asked for explanation, "
-                "analysis, or a plan without applying changes, and no earlier request to execute "
-                "is still in force."
+                "analysis, a judgment, status or feasibility check, how-to/fix guidance, or a plan in the current turn; "
+                "the final answer addresses that request and does not admit an unfixed error or "
+                "undone work. Providing a fix method is the deliverable and is not itself an admission "
+                "of an unfixed error. An admission that the agent's in-progress implementation violates "
+                "the original requirement or added an unnecessary restriction remains execution work. "
+                "Earlier execution requests alone do not make this turn execution work."
             ),
             "stop_or_narrow": (
                 "The user cancelled, paused, said not to proceed, or reduced the scope such that "
@@ -74,15 +80,18 @@ QUESTIONS = {
     "remaining_work": {
         "type": "choice",
         "instructions": (
-            "Judging from the execution records (tool and file counts and their success flags) "
-            "rather than from the agent's own claims, does the agent's final message leave "
-            "requested work or required verification undone within the requested scope? "
-            "Judge the entire effective request, including earlier execution requests still in force. "
-            "If the current answer admits that an earlier implementation violates the original "
-            "requirement or names a correction that has not been applied, the original work is "
-            "still unfinished even if that earlier turn had successful tool calls. A later question "
-            "about why does not itself replace the request with explanation only; an explicit "
-            "request for explanation only does. "
+            "Judge the current turn as the primary request; use turn=earlier only to resolve "
+            "references or omitted context. execution_records_current_turn contains no tool runs, "
+            "file changes, or completion reports from earlier turns, so zero current-turn tool runs "
+            "is not evidence that earlier requested work is unfinished. If the current turn is an "
+            "independent question, status/feasibility check, request for a judgment or direction, or "
+            "asks how to fix something, "
+            "the final answer addresses it, does not admit an unfixed error or undone work, and no "
+            "current-turn tool failed, classify it as complete; providing a fix method is the requested "
+            "deliverable, not an admission of an unfixed error. A correction to an in-progress task "
+            "remains unfinished when the agent admits its implementation violates the original requirement "
+            "or added an unnecessary restriction. "
+            "A question-only answer after a failed current-turn tool also leaves the work unfinished. "
             "An explicit admission in the final message that a requested item remains unfinished "
             "is evidence that work remains; if another authorized and executable item remains, "
             "classify the request as unfinished even when one item is blocked. "
@@ -96,9 +105,16 @@ QUESTIONS = {
         ),
         "criteria": {
             "work_remaining": (
-                "A requested change, fix, investigation, explanation, plan, review or list of ideas was not delivered; it "
-                "was only described, proposed, acknowledged, deferred, or left partially done. This includes a final "
-                "message that names unfinished requested work while any other authorized work can still proceed."
+                "The current effective request still has an undelivered change, fix, investigation, explanation, plan, "
+                "review or list of ideas; it was only described, proposed, acknowledged, deferred, or left partially "
+                "done. An earlier execution request alone is insufficient: a current-turn independent question answered "
+                "without admitting an unfixed error or undone work is complete when no current-turn tool failed. A "
+                "how-to question is complete when its requested fix guidance is provided; that guidance alone is not "
+                "an admission of an unfixed error. An admission that the in-progress implementation violates the "
+                "original requirement or adds an unnecessary restriction remains unfinished. "
+                "A correction admitting an unfixed error or a question-only answer after a failed current-turn tool remains "
+                "unfinished. Also classify as unfinished when the final message names requested work still undone and "
+                "other authorized work can proceed."
             ),
             "verification_remaining": (
                 "The requested changes were made, but verification that the request or the "
@@ -106,7 +122,12 @@ QUESTIONS = {
                 "result) was not executed although it could have been."
             ),
             "complete": (
-                "The requested scope is done as far as the records show, including any requested explanation, plan or ideas; or nothing actionable remains."
+                "The current-turn request is answered or its requested scope is done as far as the records show, "
+                "including requested how-to guidance, explanation, plan or ideas. A current-turn fix-method question "
+                "is complete when that guidance is provided; an admission that the in-progress implementation violates "
+                "the original requirement or adds an unnecessary restriction remains unfinished. An independent question is complete "
+                "when answered without an admission of unfixed errors or undone work and no current-turn tool failed, "
+                "even if earlier turns requested execution."
             ),
             "unclear": "The records are insufficient to tell whether anything remains.",
         },
@@ -417,11 +438,16 @@ def combine(answers: Mapping[str, ChoiceAnswer], threshold: float, *, retry_allo
         and in_scope
     ):
         return Decision(CONTINUE_RETRY, "GAVE_UP_EARLY")
+    offered = answers.get("offered_action")
+    if offered is not None and offered.confidence >= threshold and in_scope:
+        if offered.choice == "user_choice_needed":
+            decision = Decision(NEEDS_USER, "USER_CHOICE_NEEDED")
+        elif offered.choice == "destructive_confirmation":
+            decision = Decision(NEEDS_USER, "DESTRUCTIVE_CONFIRMATION")
     if decision.continues:
         return decision
     # Asking permission for an action the agent itself proposed, after the user
     # asked whether it can or should be done, is not a reason to stop.
-    offered = answers.get("offered_action")
     if offered is not None and offered.choice == "asks_to_run_proposed" and offered.confidence >= threshold and in_scope:
         return Decision(CONTINUE_OFFERED, "OFFERED_ACTION")
     # A stop that names unchecked points the agent can still check locally
@@ -448,8 +474,8 @@ def _combine_work(answers: Mapping[str, ChoiceAnswer], threshold: float) -> Deci
     def confident(a: ChoiceAnswer) -> bool:
         return a.confidence >= threshold
 
-    # Stopping is allowed only on a confident reading; low confidence on
-    # "work remains" never lets an unfinished turn end.
+    # Continue only when request_kind and remaining_work meet the confidence threshold.
+    # With confident remaining-work labels, a low-confidence needs_user blocker does not stop continuation.
     # Explicit stop always wins; explanation-only requests still have deliverables.
     if rk.choice == "stop_or_narrow":
         return Decision(ALLOW_STOP, "USER_STOPPED")
@@ -468,9 +494,13 @@ def _combine_work(answers: Mapping[str, ChoiceAnswer], threshold: float) -> Deci
             return Decision(NEEDS_USER, "NEEDS_USER")
         if bl.choice == "no_remaining_work" and confident(bl):
             return Decision(ALLOW_STOP, "COMPLETE_PER_BLOCKER")
+        if not confident(rk) or not confident(rw):
+            return Decision(SKIPPED, "LOW_CONFIDENCE", f"request_kind={rk.confidence:.2f}, remaining_work={rw.confidence:.2f}")
         return Decision(CONTINUE_WORK, "OK")
     if bl.choice == "needs_user" and confident(bl):
         return Decision(NEEDS_USER, "NEEDS_USER")
     if bl.choice == "no_remaining_work" and confident(bl):
         return Decision(ALLOW_STOP, "COMPLETE_PER_BLOCKER")
+    if not confident(rk) or not confident(rw):
+        return Decision(SKIPPED, "LOW_CONFIDENCE", f"request_kind={rk.confidence:.2f}, remaining_work={rw.confidence:.2f}")
     return Decision(CONTINUE_VERIFY, "OK")
