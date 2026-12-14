@@ -55,7 +55,7 @@ stateディレクトリとtask state・JSONLログは、書込時にowner限定�
 |---|---|---|---|---|---|---|
 | 完了・成果物・不要な再承認 | Stop継続 | Stop継続 | stop継続 | 未登録 | Stop継続 | Stop継続 |
 | 質問前・再試行・編集・委譲 | PreToolUse助言 | PreToolUse助言 | 未登録 | PreToolUse観測 | 未登録 | 未登録 |
-| 許可判定 | 未登録 | 未登録 | 未登録 | 未登録 | 未登録 | PreToolUse |
+| 許可判定 | PermissionRequest | 未登録 | 未登録 | 未登録 | 未登録 | PreToolUse |
 | ツール結果・失敗 | PostToolUse/Failure | PostToolUse | postToolUse/Failure | PostToolUse/Failure観測 | 未登録 | 未登録 |
 
 Claude CodeとCodexのtool/prompt追加context（`hookSpecificOutput.additionalContext`）、Cursorのpost-tool追加context、Grokの観測専用出力を区別します。Grokのpassiveイベントはstdoutが無視されるため、Stop再開を実装済みとは扱いません。CursorのpreToolUseは追加contextを安全に渡す契約を確認できないため登録しません。Claude CodeのPreToolUseは`permissionDecision`を出さず、contextはツール結果の横に届きます。
@@ -64,7 +64,7 @@ Claude CodeのStopは入力の`prompt_id`を依頼単位として継続回数を
 
 Antigravity（`antigravity` / `agy`）のStopはtranscriptの最新ユーザー依頼でターンを識別し、モデルの返答・ツール結果・前回の継続指示以降の実行記録を完了判定に使います。`fullyIdle: false`、エラー、キャンセル、実行上限などでは判定を省略します。継続時の出力は `{"decision":"continue","reason":"..."}`、停止を許可する場合は `{}` です。
 
-`src/jev_hooks/permission_hook.py` はClaude Code、Codex、Cursor、Devin、Grok、OpenCode、Antigravity向け許可判定の共通原本です。実登録はAntigravityの `PreToolUse` に行います。`update_steps` などの定型操作はローカルで `allow`、認証情報や `Artifact` などのハード拒否は理由付きで `deny` を返します。
+`src/jev_hooks/permission_hook.py` はClaude Code、Codex、Cursor、Devin、Grok、OpenCode、Antigravity向け許可判定の共通原本です。Claude Codeの `PermissionRequest` とAntigravityの `PreToolUse` に登録します。`update_steps` などの定型操作はローカルで `allow`、認証情報や `Artifact` などのハード拒否は理由付きで `deny` を返します。
 
 `BypassSandbox: true` のコマンドは、ローカル規則で確定するハード拒否などを除き、Jev判定に回します。判定に使うのは、秘密値を除去したコマンド、`lastUserInput`、`transcriptPath` から得た直近のユーザー発話などの要約です。Jevが十分なconfidenceで許可すれば `allow` を返し、API障害、キーなし、`off`、`observe`、低confidence、未判定では標準の承認フローに委ねる `ask` を返します。ローカル規則はモードやキーの有無にかかわらず適用します。
 
@@ -107,7 +107,7 @@ Antigravity（`antigravity` / `agy`）のStopはtranscriptの最新ユーザー�
 
 Claude Codeは`.claude/settings.json`のStop・PreToolUse・PostToolUse・PostToolUseFailure・PermissionRequestから`.claude/lib/jev-hook.sh`を呼び、同スクリプトが`sh <dotfiles>/jev-hooks/hook.sh claude`へ渡します。
 
-Claude CodeのPermissionRequest（matcher `Bash`）は、複合コマンド（`;`・`&`・`|`・改行で2セグメント以上、または`$(`・バッククォート・`<<`を含む）を承認ダイアログなしで拒否し、1コマンドずつ分解して実行し直すようモデルへ命じます。単発コマンドと他のツールは通常どおりダイアログを出します。判定はローカルで行い、API呼出しはありません。`off`と`observe`では何も返しません。
+Claude CodeのPermissionRequestは `Bash|Monitor|Edit|Write|MultiEdit|NotebookEdit|WebFetch|mcp__.*` をmatcherにし、承認ダイアログを出さず共通許可判定の `allow` または理由付き `deny` を返します。複合Bashコマンドは分解して実行し直すよう伝えて拒否します。それ以外はローカル規則とJev判定を使い、`off`と`observe`では何も返しません。
 
 ```sh
 bash etc/sync-codex.sh

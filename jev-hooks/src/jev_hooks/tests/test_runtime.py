@@ -31,7 +31,7 @@ class RuntimeAdapterTests(unittest.TestCase):
         )
 
     def _permission(self, command, tool_name="Bash", env=None):
-        payload = {"hook_event_name": "PermissionRequest", "tool_name": tool_name, "tool_input": {"command": command}}
+        payload = {"hook_event_name": "PermissionRequest", "tool_name": tool_name, "tool_input": {"command": command}, "cwd": self.temp.name}
         return runtime.evaluate_event("claude", payload, env or self.env)
 
     def test_permission_request_denies_compound_bash_with_split_instruction(self):
@@ -42,10 +42,20 @@ class RuntimeAdapterTests(unittest.TestCase):
             self.assertEqual(decision["behavior"], "deny", command)
             self.assertIn("分解", decision["message"])
 
-    def test_permission_request_leaves_single_commands_other_tools_and_off_mode_alone(self):
-        self.assertEqual(self._permission("ls -la"), {})
-        self.assertEqual(self._permission("ls 2>/dev/null"), {})
-        self.assertEqual(self._permission("cd a && ls", tool_name="Write"), {})
+    def test_permission_request_uses_common_decision_for_single_commands_and_other_tools(self):
+        no_key = {"HOME": self.temp.name, "JEV_HOOKS_MODE": "on"}
+        self.assertEqual(self._permission("ls", env=no_key)["hookSpecificOutput"]["decision"]["behavior"], "allow")
+        denied = self._permission("rm -rf " + str(Path(self.temp.name) / "x"), env=no_key)
+        self.assertEqual(denied["hookSpecificOutput"]["decision"]["behavior"], "deny")
+        self.assertIn("残りの作業を続け", denied["hookSpecificOutput"]["decision"]["message"])
+        write = runtime.evaluate_event("claude", {
+            "hook_event_name": "PermissionRequest", "tool_name": "Write",
+            "tool_input": {"file_path": str(Path(self.temp.name) / "written.txt"), "content": "x"},
+            "cwd": self.temp.name,
+        }, no_key)
+        self.assertEqual(write["hookSpecificOutput"]["decision"]["behavior"], "allow")
+        self.assertEqual(self._permission("cd a && ls", env={**no_key, "JEV_HOOKS_MODE": "off"}), {})
+        self.assertEqual(self._permission("cd a && ls", env={**no_key, "JEV_HOOKS_MODE": "observe"}), {})
         self.assertEqual(self._permission("cd a && ls", env={**self.env, "JEV_HOOKS_MODE": "off"}), {})
         self.assertEqual(self._permission("cd a && ls", env={**self.env, "JEV_HOOKS_MODE": "observe"}), {})
 
