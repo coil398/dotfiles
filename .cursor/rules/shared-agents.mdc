@@ -54,6 +54,8 @@ alwaysApply: true
 - 未commitの差分があっても、差分を読み、依頼対象の作業を完了します。未commitであることだけを理由に止めたり、stashに退避して未処理のままにしたりしません。
 - 依頼と無関係な変更を巻き込んで破棄しません。既存の未commit変更を失いうる `git restore`、`git checkout -- <path>`、`git reset --hard` などは明示指示なしに実行しません。
 - `git add -A` と `git add .` は使いません。commit対象を個別にstageし、commit直前に `git diff --cached` を確認します。commit messageやPR本文に `Co-Authored-By:`、`Claude-Session:` などAI・セッションの attribution 行を付けません。
+- 自分の作業で生じた差分と未追跡fileは、完了前に未処理のまま残しません。成果物はcommit対象へ含め（委譲された担当は親へ返し）、不要な一時fileや副産物は削除します。継続生成される不要物のうち、project共通のものは `.gitignore`、手元環境だけのものは `.git/info/exclude` へ追加します。
+- 最上位のセッションは、作業前から残っていた未追跡fileや既存の未commit差分を放置せず、履歴、更新時刻、参照先から正体を確認します。過去のcommand副産物など不要で再生成できると確定できた未追跡fileは削除し、更新時刻が新しいものや `.lease`、実行中processが使うものなど並行作業中とみられる未追跡fileは残します。既存の未commit差分と削除可否を断定できない未追跡fileは破棄せず、正体と扱い案（commit、削除、`.gitignore`）をユーザーへ示して確認します。委譲された担当は割り当て外の差分や未追跡fileを削除しません。
 - 変更と検証を終えたら、対象repositoryへのcommitは確認なしで進めます。pushの可否・送り先branch・PR運用は各projectの指示に従い、定められた手順は確認なしで実行します。
 - 複数のrepository、submodule、配布用copyにまたがる変更では、編集先・反映先のGit rootとupstreamを区別します。commit・push時は所属、commit、remote到達、残るstaged/unstaged/untrackedをrepositoryごとに確認し、対象外のrepositoryや別作業を公開しません。
 - 自動生成物は手編集せず、SSOTのsourceを直して該当する生成commandで再生成します。生成元はprojectの指示から確認します。
