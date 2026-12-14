@@ -64,9 +64,9 @@ Claude CodeのStopは入力の`prompt_id`を依頼単位として継続回数を
 
 Antigravity（`antigravity` / `agy`）のStopはtranscriptの最新ユーザー依頼でターンを識別し、モデルの返答・ツール結果・前回の継続指示以降の実行記録を完了判定に使います。`fullyIdle: false`、エラー、キャンセル、実行上限などでは判定を省略します。継続時の出力は `{"decision":"continue","reason":"..."}`、停止を許可する場合は `{}` です。
 
-`src/jev_hooks/permission_hook.py` はClaude Code、Codex、Cursor、Devin、Grok、OpenCode、Antigravity向け許可判定の共通原本です。Claude Codeの `PermissionRequest` とAntigravityの `PreToolUse` に登録します。`update_steps` などの定型操作はローカルで `allow`、認証情報や `Artifact` などのハード拒否は理由付きで `deny` を返します。
+`src/jev_hooks/permission_hook.py` はClaude Code、Codex、Cursor、Devin、Grok、OpenCode、Antigravity向け許可判定の共通原本です。Antigravity固有の追加ローカル判定は定型読み取りと非委譲時の `~/.ai-runs` 編集に絞り、認証情報や `Artifact` などはハード拒否します。
 
-Antigravityの非委譲呼出しで追加する `BypassSandbox: true` の固定許可は明示したコマンドに限ります。信頼済みSkill runnerは登録済みスクリプトへの絶対パスまたは `~/` パスを指定し、環境変数代入、展開、リダイレクトを含まない単一コマンドだけを許可します。テスト・チェックは `python -m unittest/pytest`、`pytest`、`cargo test/check/clippy`、npm系の `test`、`go test` に限定し、実行ディレクトリとパス引数がホーム配下で認証情報を指さないことを確認します。非委譲の `write_file` / `edit_file` は `~/.ai-runs` 内の安全なファイルも扱います。そのほかは既存のローカル規則で評価し、規則に該当しない呼出しはJev判定に回します。判定には秘密値を除去したコマンド、`lastUserInput`、`transcriptPath` から得た直近のユーザー発話と、Antigravityの直前のアシスタント文脈を使います。委譲runnerと他のランタイムにはこれらの固定許可を適用しません。
+AntigravityのJev判定には直前のユーザー発話と、非委譲時は直前のアシスタント文脈も渡します。`BypassSandbox: true` のコマンドも定型読み取りを除き個別解析で固定許可せず、ユーザーの文脈とともにJevが判断します。
 
 ## 設定
 
