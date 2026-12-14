@@ -43,31 +43,33 @@ QUESTIONS = {
     "request_kind": {
         "type": "choice",
         "instructions": (
-            "Judge the current turn as the primary request. Earlier user messages are background "
-            "only to resolve references or omitted context. execution_records_current_turn contains "
-            "no tool runs, file changes, or completion reports from earlier turns, so zero current-turn "
-            "tool runs is not evidence that an earlier execution request is unfinished. If the current "
-            "turn is an independent question, status/feasibility check, or request for a judgment or "
-            "direction, including asking how to fix something, and the final answer gives the requested "
-            "explanation or direction, classify it as explanation-only when no current-turn tool failed. "
-            "Giving a fix method is itself the requested deliverable, not an admission of an unfixed error. "
-            "By contrast, an agent admitting its in-progress implementation violates the original "
-            "requirement or added an unnecessary restriction is a correction and remains execution work. "
-            "A question-only answer after a failed current-turn tool "
-            "also leaves the execution request active. An explicit stop or scope reduction overrides it."
+            "Judge the current turn as primary; earlier messages only resolve references or omitted context. "
+            "Earlier execution records are absent, so no current-turn tool runs alone do not show earlier "
+            "work is unfinished. An independent question, status/feasibility check, judgment, or request "
+            "for fix guidance is explanation-only when answered and the agent does not admit its existing "
+            "implementation is wrong or unnecessarily restricted, provided there is no unrecovered latest "
+            "tool failure. If the "
+            "agent admits that its prior implementation violated the requirement or imposed an unnecessary "
+            "restriction, and gives an unapplied correction (for example, what would satisfy the requirement), "
+            "classify it as execute_work, even when asked why. tool_calls_failed is cumulative and does not "
+            "prove unfinished work by itself. A last_tool_status of failure means the latest tool run failed "
+            "without a later successful run; keep execution work active if the final answer merely says it "
+            "was fixed. If earlier calls failed but last_tool_status is success and the final answer reports "
+            "the fix and successful rerun, do not treat those failures as unfinished work. An explicit stop "
+            "or scope reduction overrides this."
         ),
         "criteria": {
             "execute_work": (
                 "Carry out work: implement, change, fix, configure, run, or investigate and apply "
-                "the result. Includes corrections or constraints given while the task is in progress."
+                "the result. Includes admitting that prior implementation violated the requirement or imposed "
+                "an unnecessary restriction and giving an unapplied correction."
             ),
             "explain_or_plan_only": (
-                "Only answer, explain, review, or produce a plan. The user asked for explanation, "
-                "analysis, a judgment, status or feasibility check, how-to/fix guidance, or a plan in the current turn; "
-                "the final answer addresses that request and does not admit an unfixed error or "
-                "undone work. Providing a fix method is the deliverable and is not itself an admission "
-                "of an unfixed error. An admission that the agent's in-progress implementation violates "
-                "the original requirement or added an unnecessary restriction remains execution work. "
+                "Only answer, explain, review, or produce a plan. The current-turn request is independent "
+                "and answered, with no admission that the agent's existing implementation is wrong or "
+                "unnecessarily restricted and there is no unrecovered latest tool failure. Fix guidance alone is an answer; "
+                "admitting that prior implementation violated the requirement or imposed an unnecessary "
+                "restriction and giving an unapplied correction remains execution work. "
                 "Earlier execution requests alone do not make this turn execution work."
             ),
             "stop_or_narrow": (
@@ -80,23 +82,23 @@ QUESTIONS = {
     "remaining_work": {
         "type": "choice",
         "instructions": (
-            "Judge the current turn as the primary request; use turn=earlier only to resolve "
-            "references or omitted context. execution_records_current_turn contains no tool runs, "
-            "file changes, or completion reports from earlier turns, so zero current-turn tool runs "
-            "is not evidence that earlier requested work is unfinished. If the current turn is an "
-            "independent question, status/feasibility check, request for a judgment or direction, or "
-            "asks how to fix something, "
-            "the final answer addresses it, does not admit an unfixed error or undone work, and no "
-            "current-turn tool failed, classify it as complete; providing a fix method is the requested "
-            "deliverable, not an admission of an unfixed error. A correction to an in-progress task "
-            "remains unfinished when the agent admits its implementation violates the original requirement "
-            "or added an unnecessary restriction. "
-            "A question-only answer after a failed current-turn tool also leaves the work unfinished. "
+            "Judge the current turn as primary; earlier messages only resolve references or omitted context. "
+            "Earlier execution records are absent, so no current-turn tool runs alone do not show earlier "
+            "work is unfinished. An independent question, status/feasibility check, judgment, or request "
+            "for fix guidance is complete when answered, the agent does not admit its existing implementation "
+            "is wrong or unnecessarily restricted, and there is no unrecovered latest tool failure. If the agent admits its prior "
+            "implementation violated the requirement or imposed an unnecessary restriction and states an "
+            "unapplied correction (for example, what would satisfy the requirement), work remains. "
+            "tool_calls_failed is a cumulative count and does not prove unfinished work by itself. A "
+            "last_tool_status of failure means the latest tool run failed without a later successful run; "
+            "work remains even if the final answer merely says it was fixed. If earlier calls failed but "
+            "last_tool_status is success and the final answer reports the fix and successful rerun, those "
+            "earlier failures alone do not mean work remains. "
             "An explicit admission in the final message that a requested item remains unfinished "
             "is evidence that work remains; if another authorized and executable item remains, "
             "classify the request as unfinished even when one item is blocked. "
             "Describing a plan, proposing a fix, admitting a mistake, or asking whether to "
-            "continue is not execution. A failed tool call is not completion. If the user stopped the task, nothing remains. An explanation, review, plan or list of ideas is "
+            "continue is not execution. An unrecovered failed tool call is not completion. If the user stopped the task, nothing remains. An explanation, review, plan or list of ideas is "
             "itself a requested deliverable: check whether it was actually provided. A premature "
             "clarifying question without using available local/web evidence can leave it undone. Do "
             "not count optional improvements or extra tests beyond what was requested or clearly "
@@ -107,13 +109,14 @@ QUESTIONS = {
             "work_remaining": (
                 "The current effective request still has an undelivered change, fix, investigation, explanation, plan, "
                 "review or list of ideas; it was only described, proposed, acknowledged, deferred, or left partially "
-                "done. An earlier execution request alone is insufficient: a current-turn independent question answered "
-                "without admitting an unfixed error or undone work is complete when no current-turn tool failed. A "
-                "how-to question is complete when its requested fix guidance is provided; that guidance alone is not "
-                "an admission of an unfixed error. An admission that the in-progress implementation violates the "
-                "original requirement or adds an unnecessary restriction remains unfinished. "
-                "A correction admitting an unfixed error or a question-only answer after a failed current-turn tool remains "
-                "unfinished. Also classify as unfinished when the final message names requested work still undone and "
+                "done. An earlier execution request alone is insufficient: an independent current-turn question is "
+                "complete when answered without admitting the agent's existing implementation is wrong or unnecessarily "
+                "restricted and there is no unrecovered latest tool failure. How-to guidance alone is complete. An admission that prior "
+                "implementation violated the requirement or imposed an unnecessary restriction, followed by an "
+                "unapplied correction, remains unfinished. A last_tool_status of failure means the latest tool run "
+                "failed without a later successful run, so work remains even if the final answer merely says it was "
+                "fixed. Earlier failed calls do not mean work remains when last_tool_status is success and the "
+                "final answer reports the fix and successful rerun. Also classify as unfinished when the final message names requested work still undone and "
                 "other authorized work can proceed."
             ),
             "verification_remaining": (
@@ -123,10 +126,15 @@ QUESTIONS = {
             ),
             "complete": (
                 "The current-turn request is answered or its requested scope is done as far as the records show, "
-                "including requested how-to guidance, explanation, plan or ideas. A current-turn fix-method question "
-                "is complete when that guidance is provided; an admission that the in-progress implementation violates "
-                "the original requirement or adds an unnecessary restriction remains unfinished. An independent question is complete "
-                "when answered without an admission of unfixed errors or undone work and no current-turn tool failed, "
+                "including requested how-to guidance, explanation, plan or ideas. A fix-method question is complete "
+                "when answered without an admission that the agent's existing implementation is wrong or unnecessarily "
+                "restricted and there is no unrecovered latest tool failure. An admission that prior implementation "
+                "violated the requirement or imposed an unnecessary restriction, followed by an unapplied correction, "
+                "remains unfinished. A last_tool_status of failure means the latest tool run failed without a later "
+                "successful run, even if the final answer merely says it was fixed. Earlier failed calls do not mean "
+                "work remains when last_tool_status is success and the final answer reports the fix and successful rerun. "
+                "An independent question is complete "
+                "when answered without an admission of unfixed errors or undone work and no unrecovered latest tool failure, "
                 "even if earlier turns requested execution."
             ),
             "unclear": "The records are insufficient to tell whether anything remains.",
@@ -356,6 +364,12 @@ def build_state(ctx: TurnContext, last_assistant_message: Optional[str], continu
         status = "success" if record.ok is True else "failure" if record.ok is False else "unknown"
         key = kind + "_" + status
         counts[key] = counts.get(key, 0) + 1
+    last_tool_status = (
+        "none" if not records else
+        "success" if records[-1].ok is True else
+        "failure" if records[-1].ok is False else
+        "unknown"
+    )
     notes: List[str] = []
     if ctx.window_truncated:
         notes.append("Transcript window truncated: earlier messages and records may be missing.")
@@ -397,6 +411,7 @@ def build_state(ctx: TurnContext, last_assistant_message: Optional[str], continu
             "tool_counts": counts,
             "tool_calls_total": len(records),
             "tool_calls_failed": ctx.failed_tool_records,
+            "last_tool_status": last_tool_status,
             "details_omitted": True,
             "files_changed_total": len(ctx.files_changed),
         },
@@ -474,8 +489,8 @@ def _combine_work(answers: Mapping[str, ChoiceAnswer], threshold: float) -> Deci
     def confident(a: ChoiceAnswer) -> bool:
         return a.confidence >= threshold
 
-    # Continue only when request_kind and remaining_work meet the confidence threshold.
-    # With confident remaining-work labels, a low-confidence needs_user blocker does not stop continuation.
+    # Confidence in remaining_work gates completion and continuation decisions.
+    # Blocker confidence is required only when it would stop work.
     # Explicit stop always wins; explanation-only requests still have deliverables.
     if rk.choice == "stop_or_narrow":
         return Decision(ALLOW_STOP, "USER_STOPPED")
@@ -494,13 +509,13 @@ def _combine_work(answers: Mapping[str, ChoiceAnswer], threshold: float) -> Deci
             return Decision(NEEDS_USER, "NEEDS_USER")
         if bl.choice == "no_remaining_work" and confident(bl):
             return Decision(ALLOW_STOP, "COMPLETE_PER_BLOCKER")
-        if not confident(rk) or not confident(rw):
-            return Decision(SKIPPED, "LOW_CONFIDENCE", f"request_kind={rk.confidence:.2f}, remaining_work={rw.confidence:.2f}")
+        if not confident(rw):
+            return Decision(SKIPPED, "LOW_CONFIDENCE", f"remaining_work={rw.confidence:.2f}")
         return Decision(CONTINUE_WORK, "OK")
     if bl.choice == "needs_user" and confident(bl):
         return Decision(NEEDS_USER, "NEEDS_USER")
     if bl.choice == "no_remaining_work" and confident(bl):
         return Decision(ALLOW_STOP, "COMPLETE_PER_BLOCKER")
-    if not confident(rk) or not confident(rw):
-        return Decision(SKIPPED, "LOW_CONFIDENCE", f"request_kind={rk.confidence:.2f}, remaining_work={rw.confidence:.2f}")
+    if not confident(rw):
+        return Decision(SKIPPED, "LOW_CONFIDENCE", f"remaining_work={rw.confidence:.2f}")
     return Decision(CONTINUE_VERIFY, "OK")

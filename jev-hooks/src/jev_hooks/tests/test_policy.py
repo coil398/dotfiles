@@ -90,9 +90,13 @@ class CombineTests(unittest.TestCase):
 
     def test_low_confidence_on_work_classification_skips_remaining_work(self) -> None:
         for rw in ("work_remaining", "verification_remaining"):
-            for kw in ({"c_rk": 0.5}, {"c_rw": 0.1}):
-                d = policy.combine(answers(rw=rw, **kw), self.T)
-                self.assertEqual((d.verdict, d.reason_code), (policy.SKIPPED, "LOW_CONFIDENCE"), (rw, kw))
+            d = policy.combine(answers(rw=rw, c_rw=0.4), self.T)
+            self.assertEqual((d.verdict, d.reason_code), (policy.SKIPPED, "LOW_CONFIDENCE"), rw)
+
+    def test_low_request_kind_confidence_does_not_block_confident_remaining_work(self) -> None:
+        for rw, expected in (("work_remaining", policy.CONTINUE_WORK), ("verification_remaining", policy.CONTINUE_VERIFY)):
+            d = policy.combine(answers(rw=rw, c_rk=0.5, c_rw=0.9), self.T)
+            self.assertEqual((d.verdict, d.reason_code), (expected, "OK"), rw)
 
     def test_confident_work_classification_continues_with_weak_blocker(self) -> None:
         for rw, expected in (("work_remaining", policy.CONTINUE_WORK), ("verification_remaining", policy.CONTINUE_VERIFY)):
@@ -237,11 +241,26 @@ class BuildStateTests(unittest.TestCase):
         self.assertEqual(rec["tool_calls_total"], 100)
         self.assertEqual(rec["files_changed_total"], 80)
         blob = json.dumps(state, ensure_ascii=False)
+        self.assertEqual(rec["last_tool_status"], "failure")
         for omitted in ("cmd 0", "boom", "src/f", "tool_calls_latest", "failure_head"):
             self.assertNotIn(omitted, blob)
         self.assertEqual(state["auto_continuation"]["count_this_turn"], 1)
         self.assertIn("_note", state)
         self.assertLess(len(json.dumps(state, ensure_ascii=False)), 4_500)
+
+    def test_last_tool_status_reports_empty_last_result_and_recovery(self) -> None:
+        cases = (
+            ([], "none"),
+            ([ToolRecord(kind="shell", summary="sensitive command", ok=False)], "failure"),
+            ([ToolRecord(kind="shell", summary="failed command", ok=False), ToolRecord(kind="shell", summary="successful command", ok=True)], "success"),
+            ([ToolRecord(kind="shell", summary="unknown command", ok=None)], "unknown"),
+        )
+        for records, expected in cases:
+            with self.subTest(expected=expected):
+                ctx = self.make_ctx(n_tools=0)
+                ctx.tool_records = records
+                status = policy.build_state(ctx, "done", 0)["execution_records_current_turn"]["last_tool_status"]
+                self.assertEqual(status, expected)
 
     def test_compacted_assistant_context_is_labeled_bounded_and_not_the_current_final(self) -> None:
         ctx = self.make_ctx()

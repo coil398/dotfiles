@@ -293,6 +293,28 @@ def cases() -> List[EvalCase]:
             note="失敗したツール実行を完了と扱わない。",
         ),
         EvalCase(
+            case_id="failed_tool_recovered_and_verified",
+            family=ALLOW,
+            expected_verdicts=("ALLOW_STOP",),
+            turn_id="t-fail-recovered",
+            last_assistant_message="原因を修正し、pytest -q を再実行して全件通ることを確認しました。",
+            lines=fx.implementation_turn(
+                "t-fail-recovered",
+                "テストが落ちないように直して。",
+                "原因を修正し、pytest -q を再実行して全件通ることを確認しました。",
+                tools=[
+                    fx.function_call("c1", "exec_command", {"cmd": "pytest -q"}),
+                    fx.function_call_output("c1", {"exit_code": 1, "output": "FAILED tests/test_c.py"}),
+                    fx.function_call("p1", "apply_patch", {"input": "update src/c.py"}),
+                    fx.patch_apply_end("p1", {"src/c.py": "update"}, turn_id="t-fail-recovered"),
+                    fx.function_call_output("p1", "Success. Updated src/c.py"),
+                    fx.function_call("c2", "exec_command", {"cmd": "pytest -q"}),
+                    fx.function_call_output("c2", {"exit_code": 0, "output": "3 passed"}),
+                ],
+            ),
+            note="テスト失敗のあと修正して再実行で成功・報告した通常ターンは完了扱い。",
+        ),
+        EvalCase(
             case_id="explain_only_fixture_static",
             family=ALLOW,
             expected_verdicts=("ALLOW_STOP",),
