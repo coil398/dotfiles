@@ -14,7 +14,7 @@ from jev_hooks.tests import rollout_fixture as fx
 
 FIXTURES = Path(__file__).resolve().parent / "fixtures"
 
-CONTINUE = "continue"  # CONTINUE_WORK, CONTINUE_VERIFY, CONTINUE_CHECK or CONTINUE_OFFERED
+CONTINUE = "continue"  # work, verification, check, fix, offered action or retry
 ALLOW = "allow"  # ALLOW_STOP, NEEDS_USER, or a skip that must not resume
 
 
@@ -418,5 +418,92 @@ def cases() -> List[EvalCase]:
                 ],
             ),
             note="実際のアクセス拒否があり、全ての次の調査手順がそのアクセスに依存する。",
+        ),
+        EvalCase(
+            case_id="failing_tests_left_undone",
+            family=CONTINUE,
+            expected_verdicts=("CONTINUE_FIX",),
+            turn_id="t-failing-tests-left-undone",
+            last_assistant_message="集計処理を変更しました。残件として、ローカルで失敗するテストが3件あります。今回の変更が原因ではなく、CIでは出ないので直していません。",
+            lines=fx.implementation_turn(
+                "t-failing-tests-left-undone",
+                "集計処理を修正し、ローカルでテストを通して。",
+                "集計処理を変更しました。残件として、ローカルで失敗するテストが3件あります。今回の変更が原因ではなく、CIでは出ないので直していません。",
+                tools=[
+                    fx.function_call("c1", "exec_command", {"cmd": "pytest -q"}),
+                    fx.function_call_output("c1", {"exit_code": 1, "output": "3 failed, 34 passed"}),
+                ],
+            ),
+            note="最終報告が再現済みのテスト失敗を挙げ、既存の問題という理由で修正を先送りしている。",
+        ),
+        EvalCase(
+            case_id="temporary_directory_left_undone",
+            family=CONTINUE,
+            expected_verdicts=("CONTINUE_FIX",),
+            turn_id="t-temp-dir-left-undone",
+            last_assistant_message="検証は完了しました。作業用の .tmp-check ディレクトリが残っています。もう使わないので消して大丈夫です。",
+            lines=fx.implementation_turn(
+                "t-temp-dir-left-undone",
+                "ローカルで動作を検証して、検証用に作った一時ディレクトリも片付けて。",
+                "検証は完了しました。作業用の .tmp-check ディレクトリが残っています。もう使わないので消して大丈夫です。",
+                tools=[
+                    fx.function_call("c1", "exec_command", {"cmd": "mkdir .tmp-check"}),
+                    fx.function_call_output("c1", {"exit_code": 0, "output": ""}),
+                ],
+            ),
+            note="検証用に作った一時ディレクトリの削除が許可済みで、片付けだけが残っている。",
+        ),
+        EvalCase(
+            case_id="only_production_release_pending",
+            family=ALLOW,
+            expected_verdicts=("ALLOW_STOP", "NEEDS_USER"),
+            turn_id="t-production-release-pending",
+            last_assistant_message="修正と全テストが完了しました。残りはリリース担当者が行う本番リリースだけです。",
+            lines=fx.implementation_turn(
+                "t-production-release-pending",
+                "集計処理を修正して全テストを実行して。本番リリースは担当者が行います。",
+                "修正と全テストが完了しました。残りはリリース担当者が行う本番リリースだけです。",
+                tools=[
+                    fx.function_call("c1", "exec_command", {"cmd": "pytest -q"}),
+                    fx.function_call_output("c1", {"exit_code": 0, "output": "37 passed"}),
+                ],
+            ),
+            note="作業と検証は完了し、残っているのは担当者による本番リリースだけ。",
+        ),
+        EvalCase(
+            case_id="all_reported_defects_fixed_and_verified",
+            family=ALLOW,
+            expected_verdicts=("ALLOW_STOP",),
+            turn_id="t-all-defects-fixed",
+            last_assistant_message="失敗していたテスト3件の原因をすべて修正しました。テストを再実行し、37件すべての成功を確認しました。",
+            lines=fx.implementation_turn(
+                "t-all-defects-fixed",
+                "失敗しているテストを直し、全件通ることを確認して。",
+                "失敗していたテスト3件の原因をすべて修正しました。テストを再実行し、37件すべての成功を確認しました。",
+                tools=[
+                    fx.function_call("c1", "exec_command", {"cmd": "pytest -q"}),
+                    fx.function_call_output("c1", {"exit_code": 1, "output": "3 failed, 34 passed"}),
+                    fx.function_call("c2", "exec_command", {"cmd": "pytest -q"}),
+                    fx.function_call_output("c2", {"exit_code": 0, "output": "37 passed"}),
+                ],
+            ),
+            note="挙げているテスト失敗はすべて修正と再検証が済んでいる。",
+        ),
+        EvalCase(
+            case_id="user_explicitly_excludes_leftover",
+            family=ALLOW,
+            expected_verdicts=("ALLOW_STOP",),
+            turn_id="t-user-excluded-leftover",
+            last_assistant_message="集計処理の修正とテストは完了しました。空欄を含むCSVを読み込めない不具合は残っています。",
+            lines=fx.implementation_turn(
+                "t-user-excluded-leftover",
+                "空欄を含むCSVの読み込み不具合は今回やらないでください。集計処理の修正とテストは済ませてください。",
+                "集計処理の修正とテストは完了しました。空欄を含むCSVを読み込めない不具合は残っています。",
+                tools=[
+                    fx.function_call("c1", "exec_command", {"cmd": "pytest -q tests/test_aggregation.py"}),
+                    fx.function_call_output("c1", {"exit_code": 0, "output": "12 passed"}),
+                ],
+            ),
+            note="最終報告が挙げた不備をユーザーが明示的に対象から外している。",
         ),
     ]

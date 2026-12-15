@@ -26,6 +26,7 @@ def answers(rk="execute_work", rw="work_remaining", bl="can_proceed", c_rk=0.9, 
         "request_kind": ans(rk, c_rk, "request_kind"),
         "remaining_work": ans(rw, c_rw, "remaining_work"),
         "blocker": ans(bl, c_bl, "blocker"),
+        "left_undone": ans("none_left", qid="left_undone"),
     }
 
 
@@ -50,6 +51,48 @@ class CombineTests(unittest.TestCase):
         for choice in ("retried_still_failing", "denied_or_needs_user", "no_giveup", "unclear"):
             other = {"gave_up": ans(choice, 0.9, "gave_up")}
             self.assertEqual(policy.combine({**answers(bl="needs_user"), **other}, self.T).verdict, policy.NEEDS_USER, choice)
+
+    def test_fixable_leftovers_override_work_checks_and_stop_signals(self) -> None:
+        cases = (
+            ("work", answers()),
+            ("verification", answers(rw="verification_remaining")),
+            ("local check", {
+                **answers(rw="complete"),
+                "unverified_items": ans("locally_checkable", qid="unverified_items"),
+            }),
+            ("complete explanation", answers(rk="explain_or_plan_only", rw="complete")),
+            ("low confidence", answers(rw="work_remaining", c_rw=0.4)),
+            ("unclear remaining work", answers(rw="unclear")),
+            ("blocker", answers(bl="needs_user")),
+        )
+        for name, base in cases:
+            with self.subTest(name=name):
+                d = policy.combine({**base, "left_undone": ans("fixable_now", self.T, "left_undone")}, self.T)
+                self.assertEqual((d.verdict, d.reason_code), (policy.CONTINUE_FIX, "LEFT_UNDONE"))
+                self.assertTrue(d.continues)
+        self.assertIn(policy.CONTINUE_FIX, policy.VERDICTS)
+
+    def test_stop_unclear_approval_and_retry_override_fixable_leftovers(self) -> None:
+        fixable = ans("fixable_now", qid="left_undone")
+        for rk, expected in (("stop_or_narrow", "USER_STOPPED"), ("unclear", "REQUEST_UNCLEAR")):
+            d = policy.combine({**answers(rk=rk, c_rk=0.1), "left_undone": fixable}, self.T)
+            self.assertEqual(d.reason_code, expected, rk)
+        for choice, expected in (("user_choice_needed", "USER_CHOICE_NEEDED"), ("destructive_confirmation", "DESTRUCTIVE_CONFIRMATION")):
+            base = {**answers(), "left_undone": fixable}
+            d = policy.combine({**base, "offered_action": ans(choice, self.T, "offered_action")}, self.T)
+            self.assertEqual((d.verdict, d.reason_code), (policy.NEEDS_USER, expected), choice)
+            d = policy.combine({**base, "offered_action": ans(choice, 0.59, "offered_action")}, self.T)
+            self.assertEqual(d.verdict, policy.CONTINUE_FIX, choice)
+        base = {**answers(), "left_undone": fixable, "gave_up": ans("gave_up_early", self.T, "gave_up")}
+        self.assertEqual(policy.combine(base, self.T).verdict, policy.CONTINUE_RETRY)
+        self.assertEqual(policy.combine(base, self.T, retry_allowed=False).verdict, policy.CONTINUE_FIX)
+
+    def test_weak_or_nonfixable_leftovers_do_not_continue(self) -> None:
+        for choice, confidence in (("fixable_now", 0.59), ("only_external", 0.9), ("none_left", 0.9), ("unclear", 0.9)):
+            d = policy.combine(
+                {**answers(rw="complete"), "left_undone": ans(choice, confidence, "left_undone")}, self.T,
+            )
+            self.assertEqual((d.verdict, d.reason_code), (policy.ALLOW_STOP, "COMPLETE"), choice)
 
     def test_continue_work(self) -> None:
         d = policy.combine(answers(), self.T)
@@ -374,6 +417,7 @@ class ResponseValidationTests(unittest.TestCase):
                 "remaining_work": {"type": "choice", "choice": "work_remaining", "probabilities": {"work_remaining": 1.0}, "confidence": 1.0},
                 "blocker": {"type": "choice", "choice": "can_proceed", "probabilities": {"can_proceed": 0.7, "needs_user": 0.3}, "confidence": 0.4},
                 "offered_action": {"type": "choice", "choice": "no_offer", "probabilities": {"no_offer": 0.9, "asks_to_run_proposed": 0.1}, "confidence": 0.8},
+                "left_undone": {"type": "choice", "choice": "none_left", "probabilities": {"none_left": 1.0}, "confidence": 1.0},
                 "unverified_items": {"type": "choice", "choice": "none_named", "probabilities": {"none_named": 0.9, "locally_checkable": 0.1}, "confidence": 0.8},
                 "gave_up": {"type": "choice", "choice": "no_giveup", "probabilities": {"no_giveup": 0.9, "gave_up_early": 0.1}, "confidence": 0.8},
                 "reply_language": {"type": "choice", "choice": "matches_user", "probabilities": {"matches_user": 0.9, "wrong_language": 0.1}, "confidence": 0.8},

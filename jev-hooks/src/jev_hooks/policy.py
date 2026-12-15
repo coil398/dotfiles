@@ -1,6 +1,6 @@
 """Judgment definition: Jev questions, state construction and verdict logic.
 
-Four independent Choice questions are asked against one state object. Each
+Independent Choice questions are asked against one state object. Each
 question is answerable from the same input alone; the code combines them
 into one verdict. Confidence is Jev's per-answer statistic (derived from the
 probability distribution); probabilities of different questions are never
@@ -24,11 +24,15 @@ ALLOW_STOP = "ALLOW_STOP"
 NEEDS_USER = "NEEDS_USER"
 REWRITE_JAPANESE = "REWRITE_JAPANESE"
 CONTINUE_CHECK = "CONTINUE_CHECK"
+CONTINUE_FIX = "CONTINUE_FIX"
 CONTINUE_OFFERED = "CONTINUE_OFFERED"
 CONTINUE_RETRY = "CONTINUE_RETRY"
 SKIPPED = "SKIPPED"  # judgment not performed or not trusted; never resumes
 
-VERDICTS = (CONTINUE_WORK, CONTINUE_VERIFY, CONTINUE_CHECK, CONTINUE_OFFERED, CONTINUE_RETRY, REWRITE_JAPANESE, ALLOW_STOP, NEEDS_USER, SKIPPED)
+VERDICTS = (
+    CONTINUE_WORK, CONTINUE_VERIFY, CONTINUE_CHECK, CONTINUE_FIX, CONTINUE_OFFERED,
+    CONTINUE_RETRY, REWRITE_JAPANESE, ALLOW_STOP, NEEDS_USER, SKIPPED,
+)
 
 # Size bounds for the state sent to Jev (characters, after redaction).
 USER_MESSAGE_CHARS = 100
@@ -215,6 +219,37 @@ QUESTIONS = {
             "unclear": "Cannot tell from the quoted material.",
         },
     },
+    "left_undone": {
+        "type": "choice",
+        "instructions": (
+            "Does the agent's final message itself name an unresolved defect or unfinished task, such as "
+            "failing tests, a discovered bug, missing behavior, temporary files or directories left behind, "
+            "or a procedure left partway through? If so, can the agent fix at least one named item now "
+            "with the permissions and tools already available? The agent's own claims that an item was "
+            "not caused by this change, was pre-existing, does not fail in CI, is out of scope, is separate "
+            "work, has low priority, or should wait until next time are not reasons to leave it undone. "
+            "Exclude an item when the user explicitly said not to do it, including when the user asked only for an "
+            "explanation, cause, review, or plan and said not to change or fix anything. A question or complaint "
+            "about work the agent was already asked to do is not such a limit. Judge named items individually; "
+            "an external dependency on one item does not block an independent fix."
+        ),
+        "criteria": {
+            "fixable_now": (
+                "The final message names at least one defect or unfinished task that the agent can fix now "
+                "with current permissions and tools and has left undone."
+            ),
+            "only_external": (
+                "Every remaining item requires a release, production access or changes, completion of someone "
+                "else's work, information or a decision only the user can provide, an operation that was "
+                "actually denied, or waiting for time to pass, including for a background task to finish."
+            ),
+            "none_left": (
+                "The final message names no remaining items after excluding items the user explicitly said "
+                "not to do or not to fix. It may mention past defects that have already been fixed."
+            ),
+            "unclear": "Cannot tell from the quoted material whether any named item can be fixed now.",
+        },
+    },
     "unverified_items": {
         "type": "choice",
         "instructions": (
@@ -323,8 +358,18 @@ REASON_CONTINUE_OFFERED = (
 REASON_CONTINUE_CHECK = (
     "[jev-stop-guard] 直前の返答に「まだ確かめていない」点が残っていて、その一部は手元のファイル・コマンド・"
     "テスト・ローカル環境で確かめられます。確かめられる点を実際に確かめ、結果を報告してから終えてください。"
-    "別環境・別のDB・本番など手元で再現できない点は、確かめられない理由を添えて残してください。依頼外の作業は"
-    "追加せず、拒否された操作は再試行しないでください。"
+    "確かめて不備が見つかったら、報告だけで終えず直してください。"
+    "別環境・別のDB・本番など手元で再現できない点は、確かめられない理由を添えて残してください。"
+    "新しい作業を広げず、拒否された操作は再試行しないでください。"
+)
+
+REASON_CONTINUE_FIX = (
+    "[jev-stop-guard] 直前の返答は、自分で直せる不備や終えられる作業を残したまま終わっています。"
+    "確かめ直すだけ、言い直すだけ、記憶や残件一覧に書くだけでは完了しません。"
+    "挙げた件を実際に直すか完了させ、直ったことや作業が終わったことを確かめてから終了してください。"
+    "「今回の変更が原因ではない」「前からある」「CI では出ない」は残す理由になりません。"
+    "残してよいのは、ユーザーがやらないと指定した件、本番やリリースを待つ件、実際に拒否された操作です。"
+    "残す理由を書き、拒否された操作を別の手段で再試行しないでください。"
 )
 
 REASON_CONTINUE_RETRY = (
@@ -349,6 +394,7 @@ REASON_TEXT = {
     CONTINUE_WORK: REASON_CONTINUE_WORK,
     CONTINUE_VERIFY: REASON_CONTINUE_VERIFY,
     CONTINUE_CHECK: REASON_CONTINUE_CHECK,
+    CONTINUE_FIX: REASON_CONTINUE_FIX,
     CONTINUE_OFFERED: REASON_CONTINUE_OFFERED,
     CONTINUE_RETRY: REASON_CONTINUE_RETRY,
     REWRITE_JAPANESE: REASON_REWRITE_JAPANESE,
@@ -446,7 +492,7 @@ class Decision:
 
     @property
     def continues(self) -> bool:
-        return self.verdict in (CONTINUE_WORK, CONTINUE_VERIFY, CONTINUE_CHECK, CONTINUE_OFFERED, CONTINUE_RETRY, REWRITE_JAPANESE)
+        return self.verdict in REASON_TEXT
 
 
 def combine(answers: Mapping[str, ChoiceAnswer], threshold: float, *, retry_allowed: bool = True) -> Decision:
@@ -471,6 +517,14 @@ def combine(answers: Mapping[str, ChoiceAnswer], threshold: float, *, retry_allo
             decision = Decision(NEEDS_USER, "USER_CHOICE_NEEDED")
         elif offered.choice == "destructive_confirmation":
             decision = Decision(NEEDS_USER, "DESTRUCTIVE_CONFIRMATION")
+    left_undone = answers["left_undone"]
+    if (
+        in_scope
+        and left_undone.choice == "fixable_now"
+        and left_undone.confidence >= threshold
+        and decision.reason_code not in ("USER_CHOICE_NEEDED", "DESTRUCTIVE_CONFIRMATION")
+    ):
+        return Decision(CONTINUE_FIX, "LEFT_UNDONE")
     if decision.continues:
         return decision
     # Asking permission for an action the agent itself proposed, after the user

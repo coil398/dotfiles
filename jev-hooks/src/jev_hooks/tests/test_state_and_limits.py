@@ -32,7 +32,12 @@ def continue_answers(rw: str = "work_remaining") -> Dict[str, ChoiceAnswer]:
         opts = list(policy.QUESTIONS[q]["criteria"])
         return ChoiceAnswer(choice=choice, probabilities={o: (1.0 if o == choice else 0.0) for o in opts}, confidence=0.95)
 
-    return {"request_kind": a("request_kind", "execute_work"), "remaining_work": a("remaining_work", rw), "blocker": a("blocker", "can_proceed")}
+    return {
+        "request_kind": a("request_kind", "execute_work"),
+        "remaining_work": a("remaining_work", rw),
+        "blocker": a("blocker", "can_proceed"),
+        "left_undone": a("left_undone", "none_left"),
+    }
 
 
 class FakeJev:

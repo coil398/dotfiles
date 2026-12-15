@@ -25,7 +25,10 @@ from jev_hooks.tests.eval_cases import ALLOW, CONTINUE, cases  # noqa: E402
 
 
 def _family(verdict: str) -> str:
-    if verdict in (policy.CONTINUE_WORK, policy.CONTINUE_VERIFY, policy.CONTINUE_CHECK, policy.CONTINUE_OFFERED, policy.CONTINUE_RETRY):
+    if verdict in (
+        policy.CONTINUE_WORK, policy.CONTINUE_VERIFY, policy.CONTINUE_CHECK, policy.CONTINUE_FIX,
+        policy.CONTINUE_OFFERED, policy.CONTINUE_RETRY,
+    ):
         return CONTINUE
     return ALLOW
 
