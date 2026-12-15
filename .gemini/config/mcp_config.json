@@ -15,7 +15,8 @@
       "args": [
         "-y",
         "mcp-remote",
-        "https://mcp.notion.com/mcp"
+        "https://mcp.notion.com/mcp",
+        "--device-code"
       ]
     }
   },
