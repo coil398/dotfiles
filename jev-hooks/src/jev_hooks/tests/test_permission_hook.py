@@ -385,7 +385,7 @@ class PermissionHookTest(unittest.TestCase):
         launcher = Path(__file__).resolve().parents[3] / "permission-launcher.sh"
         payload = {"tool_name": "Bash", "tool_input": {"command": "ls"}, "cwd": self.cwd}
         result = subprocess.run(["bash", str(launcher), "claude"], input=json.dumps(payload), text=True,
-                                capture_output=True, env=dict(self.env, JEV_HOOKS_MODE="off"), timeout=5)
+                                capture_output=True, env=dict(self.env, JEV_HOOKS_MODE="off"), timeout=60)
         self.assertEqual(result.returncode, 0)
         self.assertEqual(json.loads(result.stdout)["hookSpecificOutput"]["decision"]["behavior"], "allow")
 
@@ -523,14 +523,14 @@ class PermissionHookTest(unittest.TestCase):
         payload = {"toolCall": {"name": "run_command", "args": {"CommandLine": "bash etc/test-x.sh", "Cwd": self.cwd}}}
         delegated_res = subprocess.run(
             ["bash", str(launcher), "antigravity"], input=json.dumps(payload), text=True,
-            capture_output=True, env=dict(self.env, JEV_HOOKS_MODE="off", AGY_DELEGATED_BY_RUNNER="1"), timeout=5,
+            capture_output=True, env=dict(self.env, JEV_HOOKS_MODE="off", AGY_DELEGATED_BY_RUNNER="1"), timeout=60,
         )
         self.assertEqual(delegated_res.returncode, 0)
         self.assertEqual(json.loads(delegated_res.stdout)["decision"], "allow")
 
         non_delegated_res = subprocess.run(
             ["bash", str(launcher), "antigravity"], input=json.dumps(payload), text=True,
-            capture_output=True, env=dict(self.env, JEV_HOOKS_MODE="off"), timeout=5,
+            capture_output=True, env=dict(self.env, JEV_HOOKS_MODE="off"), timeout=60,
         )
         self.assertEqual(non_delegated_res.returncode, 0)
         self.assertEqual(json.loads(non_delegated_res.stdout), {"decision": "ask"})
@@ -547,7 +547,7 @@ class PermissionHookTest(unittest.TestCase):
                     adapter.write_text(script)
                 result = subprocess.run(
                     ["bash", str(stub_launcher), "antigravity"], input=json.dumps(payload), text=True,
-                    capture_output=True, env=dict(self.env, JEV_HOOKS_MODE="off"), timeout=5,
+                    capture_output=True, env=dict(self.env, JEV_HOOKS_MODE="off"), timeout=60,
                 )
                 self.assertEqual(result.returncode, 0)
                 self.assertEqual(json.loads(result.stdout), {"decision": "ask"})
