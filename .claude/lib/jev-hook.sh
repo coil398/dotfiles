@@ -12,4 +12,5 @@ set -eu
 SCRIPT_DIR="$(cd -P "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 DOT_DIR="$(cd -P "${SCRIPT_DIR}/../.." && pwd)"
 
+export JEV_HOOKS_MAX_CONTINUATIONS="${JEV_HOOKS_MAX_CONTINUATIONS:-5}"
 exec sh "${DOT_DIR}/jev-hooks/hook.sh" claude

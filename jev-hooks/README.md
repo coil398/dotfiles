@@ -84,7 +84,7 @@ AntigravityのJev判定には直前のユーザー発話と、非委譲時は直
 | `JEV_HOOKS_STATE_DIR` | `~/.local/state/jev-hooks` |
 | `JEV_HOOKS_CONFIG` | 任意の設定JSONパス |
 
-設定例は`{"mode":"observe"}`。既定値よりJSON設定が優先され、環境変数はJSON設定より優先されます。Codexの生成Stop hookは連続継続上限を20回、判定confidence thresholdを0.5に設定します。Claude、Cursor、Devin、Grok、Antigravityの既定値や設定には適用されません。既存ファイルがある場合は他の項目を保って対象キーだけ更新してください。
+設定例は`{"mode":"observe"}`。既定値よりJSON設定が優先され、環境変数はJSON設定より優先されます。Codexの生成Stop hookは連続継続上限を20回、判定confidence thresholdを0.5に設定します。Claudeのhook入口（`.claude/lib/jev-hook.sh`）は連続継続上限を5回に設定し、confidence thresholdは既定値を使います。Cursor、Devin、Grok、Antigravityは既定値を使います。既存ファイルがある場合は他の項目を保って対象キーだけ更新してください。
 
 ## 送信内容
 
