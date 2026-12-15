@@ -236,7 +236,7 @@ class InstallationTests(unittest.TestCase):
 
     def test_antigravity_install_uses_checkout_command_without_wrapper(self):
         with tempfile.TemporaryDirectory() as tmp:
-            home = Path(tmp)
+            home = Path(tmp).resolve()
             root = home / "checkout with spaces" / "jev-hooks"
             dest = home / ".gemini/config/hooks.json"
             with patch.object(installer, "__file__", str(root / "install.py")):
