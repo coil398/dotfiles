@@ -547,6 +547,12 @@ def combine(answers: Mapping[str, ChoiceAnswer], threshold: float, *, retry_allo
     return decision
 
 
+def _unfinished_confidence(rw: ChoiceAnswer) -> float:
+    """Confidence that something remains, over {unfinished, complete, unclear}."""
+    unfinished = rw.probabilities["work_remaining"] + rw.probabilities["verification_remaining"]
+    return (unfinished - 1 / 3) / (2 / 3)
+
+
 def _combine_work(answers: Mapping[str, ChoiceAnswer], threshold: float) -> Decision:
     rk = answers["request_kind"]
     rw = answers["remaining_work"]
@@ -562,6 +568,17 @@ def _combine_work(answers: Mapping[str, ChoiceAnswer], threshold: float) -> Deci
         return Decision(ALLOW_STOP, "USER_STOPPED")
     if rk.choice == "unclear":
         return Decision(SKIPPED, "REQUEST_UNCLEAR")
+
+    # work_remaining and verification_remaining both mean "not done". When Jev
+    # splits between them, judge them as one option so the split itself does not
+    # read as doubt; a confident can_proceed must agree.
+    if (
+        rw.choice in ("work_remaining", "verification_remaining")
+        and _unfinished_confidence(rw) >= threshold
+        and bl.choice == "can_proceed"
+        and confident(bl)
+    ):
+        return Decision(CONTINUE_WORK if rw.choice == "work_remaining" else CONTINUE_VERIFY, "OK")
 
     if rw.choice == "complete":
         if not confident(rw):

@@ -133,8 +133,27 @@ class CombineTests(unittest.TestCase):
 
     def test_low_confidence_on_work_classification_skips_remaining_work(self) -> None:
         for rw in ("work_remaining", "verification_remaining"):
-            d = policy.combine(answers(rw=rw, c_rw=0.4), self.T)
+            split = {"work_remaining": 0.05, "verification_remaining": 0.05, "complete": 0.35, "unclear": 0.0}
+            split[rw] = 0.6
+            base = answers()
+            base["remaining_work"] = ChoiceAnswer(choice=rw, probabilities=split, confidence=0.47)
+            d = policy.combine(base, self.T)
             self.assertEqual((d.verdict, d.reason_code), (policy.SKIPPED, "LOW_CONFIDENCE"), rw)
+
+    def test_split_between_work_and_verification_continues(self) -> None:
+        for rw, work, verify, expected in (
+            ("verification_remaining", 0.39, 0.40, policy.CONTINUE_VERIFY),
+            ("work_remaining", 0.40, 0.39, policy.CONTINUE_WORK),
+        ):
+            probs = {"work_remaining": work, "verification_remaining": verify, "complete": 0.20, "unclear": 0.01}
+            split = {"remaining_work": ChoiceAnswer(choice=rw, probabilities=probs, confidence=0.2)}
+            d = policy.combine({**answers(c_rk=0.48, c_bl=0.79), **split}, self.T)
+            self.assertEqual((d.verdict, d.reason_code), (expected, "OK"))
+            for kw in ({"c_bl": 0.5}, {"bl": "needs_user", "c_bl": 0.5}):
+                d = policy.combine({**answers(**kw), **split}, self.T)
+                self.assertEqual((d.verdict, d.reason_code), (policy.SKIPPED, "LOW_CONFIDENCE"), kw)
+            d = policy.combine({**answers(rk="stop_or_narrow"), **split}, self.T)
+            self.assertEqual(d.reason_code, "USER_STOPPED")
 
     def test_low_request_kind_confidence_does_not_block_confident_remaining_work(self) -> None:
         for rw, expected in (("work_remaining", policy.CONTINUE_WORK), ("verification_remaining", policy.CONTINUE_VERIFY)):
@@ -166,7 +185,8 @@ class CombineTests(unittest.TestCase):
         self.assertEqual((d.verdict, d.reason_code), (policy.SKIPPED, "LOW_CONFIDENCE"))
 
     def test_low_confidence_skip_allows_later_confident_overrides(self) -> None:
-        base = answers(c_rw=0.4)
+        probs = {"work_remaining": 0.6, "verification_remaining": 0.05, "complete": 0.35, "unclear": 0.0}
+        base = {**answers(), "remaining_work": ChoiceAnswer(choice="work_remaining", probabilities=probs, confidence=0.47)}
         self.assertEqual(
             (policy.combine(base, self.T).verdict, policy.combine(base, self.T).reason_code),
             (policy.SKIPPED, "LOW_CONFIDENCE"),
