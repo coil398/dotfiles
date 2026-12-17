@@ -595,6 +595,7 @@ raise SystemExit(module.main())
                 "-c", "mcp_servers.cloudflare.enabled=false",
                 "-c", "mcp_servers.context7.enabled=false",
                 "-c", "mcp_servers.hisyocode.enabled=false",
+                "-c", "mcp_servers.notion.enabled=false",
                 "-c", 'model_reasoning_effort="medium"',
             ],
         )
@@ -710,6 +711,7 @@ raise SystemExit(module.main())
                 "-c", "mcp_servers.cloudflare.enabled=false",
                 "-c", "mcp_servers.context7.enabled=false",
                 "-c", "mcp_servers.hisyocode.enabled=false",
+                "-c", "mcp_servers.notion.enabled=false",
                 "-c", 'model_reasoning_effort="medium"',
             ],
         )

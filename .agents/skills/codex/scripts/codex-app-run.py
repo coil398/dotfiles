@@ -29,6 +29,7 @@ RUNNER_APP_SERVER_ARGS = (
     "-c", "mcp_servers.cloudflare.enabled=false",
     "-c", "mcp_servers.context7.enabled=false",
     "-c", "mcp_servers.hisyocode.enabled=false",
+    "-c", "mcp_servers.notion.enabled=false",
 )
 
 
