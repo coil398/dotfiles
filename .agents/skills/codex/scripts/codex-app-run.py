@@ -26,6 +26,9 @@ AGENT_MESSAGE_SUMMARY_LIMIT = 120
 # runner 経由の Codex は委譲された実装者であり、子の起動機能を持たせない。
 RUNNER_APP_SERVER_ARGS = (
     "--disable", "multi_agent", "--disable", "multi_agent_v2",
+)
+# CWD の設定にある MCP の行だけ使う。宣言の無い MCP を無効化すると app-server が起動しない。
+RUNNER_MCP_DISABLE_ARGS = (
     "-c", "mcp_servers.cloudflare.enabled=false",
     "-c", "mcp_servers.context7.enabled=false",
     "-c", "mcp_servers.hisyocode.enabled=false",
@@ -997,9 +1000,41 @@ class AppServerClient:
         self.send({"jsonrpc": "2.0", "id": request_id, "method": method, "params": params})
         return request_id
 
+    def configured_mcp_disable_args(self, env):
+        try:
+            result = subprocess.run(
+                [self.args.codex_cmd, "mcp", "list", "--json"],
+                cwd=str(self.cwd),
+                stdin=subprocess.DEVNULL,
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                env=env,
+                timeout=HANDSHAKE_TIMEOUT_SECONDS,
+            )
+            if result.returncode != 0:
+                raise ValueError("non-zero exit")
+            names = {server["name"] for server in json.loads(result.stdout)}
+        except OSError:
+            raise AppServerFailure("could not start the configured Codex command")
+        except (subprocess.TimeoutExpired, ValueError, TypeError, KeyError):
+            raise AppServerFailure("could not list the configured MCP servers")
+        disable_args = []
+        for flag, value in zip(RUNNER_MCP_DISABLE_ARGS[::2], RUNNER_MCP_DISABLE_ARGS[1::2]):
+            if value.removeprefix("mcp_servers.").removesuffix(".enabled=false") in names:
+                disable_args += [flag, value]
+        return disable_args
+
     def start(self):
+        env = {
+            **os.environ,
+            "DOTFILES_AUTOSYNC_SKIP": "1",
+            "CODEX_DELEGATED_BY_RUNNER": "1",
+            "JEV_HOOKS_MODE": "off",
+        }
         command = [
             self.args.codex_cmd, "app-server", *RUNNER_APP_SERVER_ARGS,
+            *self.configured_mcp_disable_args(env),
             "-c", f'model_reasoning_effort="{self.args.effort}"',
         ]
         try:
@@ -1012,12 +1047,7 @@ class AppServerClient:
                 text=True,
                 encoding="utf-8",
                 bufsize=1,
-                env={
-                    **os.environ,
-                    "DOTFILES_AUTOSYNC_SKIP": "1",
-                    "CODEX_DELEGATED_BY_RUNNER": "1",
-                    "JEV_HOOKS_MODE": "off",
-                },
+                env=env,
             )
         except OSError:
             raise AppServerFailure("could not start the configured Codex command")

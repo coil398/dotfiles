@@ -12,6 +12,7 @@ import signal
 import stat
 import subprocess
 import sys
+import re
 import tempfile
 import time
 import unittest
@@ -25,6 +26,8 @@ sys.argv = [sys.argv[0]]
 if not HELPER.is_file() or not RUNNER.is_file():
     print(f"BLOCKED: app-server helper or runner is unavailable: {HELPER}", file=sys.stderr)
     raise SystemExit(2)
+os.environ.setdefault("APP_FAKE_MCP_NAMES", ",".join(
+    re.findall(r'"mcp_servers\.([^."]+)\.enabled=false"', HELPER.read_text(encoding="utf-8"))))
 
 FAKE_SERVER = r'''#!/usr/bin/env python3
 import json
@@ -46,6 +49,17 @@ command_started = False
 def trace(message):
     with open(trace_path, "a", encoding="utf-8") as stream:
         stream.write(json.dumps(message, separators=(",", ":")) + "\n")
+
+if sys.argv[1:4] == ["mcp", "list", "--json"]:
+    trace({"type": "mcp_list", "cwd": os.getcwd()})
+    if mode == "mcp_list_fail":
+        sys.exit(1)
+    if mode == "mcp_list_invalid":
+        print("not json")
+        sys.exit(0)
+    names = os.environ["APP_FAKE_MCP_NAMES"]
+    print(json.dumps([{"name": n, "enabled": True} for n in names.split(",") if n]))
+    sys.exit(0)
 
 trace({"type": "argv", "argv": sys.argv[1:],
        "DOTFILES_AUTOSYNC_SKIP": os.environ.get("DOTFILES_AUTOSYNC_SKIP"),
@@ -694,6 +708,34 @@ raise SystemExit(module.main())
             "threadId": "thread-existing", "cwd": str(self.cwd.resolve()),
             "model": "fixture-model", "approvalPolicy": "never", "sandbox": "read-only",
         })
+
+    def test_only_configured_mcp_servers_are_disabled(self):
+        with mock.patch.dict(os.environ, {"APP_FAKE_MCP_NAMES": "context7,other"}):
+            code, _stdout, stderr, _last, _events = self.invoke("normal")
+        self.assertEqual(code, 0, stderr)
+        sent = self.traced_messages()
+        self.assertEqual(next(m for m in sent if m.get("type") == "mcp_list")["cwd"],
+                         str(self.cwd.resolve()))
+        argv = next(m["argv"] for m in sent if m.get("type") == "argv")
+        self.assertEqual(argv, [
+            "app-server",
+            "--disable", "multi_agent",
+            "--disable", "multi_agent_v2",
+            "-c", "mcp_servers.context7.enabled=false",
+            "-c", 'model_reasoning_effort="medium"',
+        ])
+
+    def assert_mcp_list_failure_stops_before_app_server(self, mode):
+        code, _stdout, stderr, _last, _events = self.invoke(mode)
+        self.assertEqual(code, 1, stderr)
+        self.assertIn("could not list the configured MCP servers", stderr)
+        self.assertFalse(any(m.get("type") == "argv" for m in self.traced_messages()))
+
+    def test_mcp_list_nonzero_exit_stops_before_app_server(self):
+        self.assert_mcp_list_failure_stops_before_app_server("mcp_list_fail")
+
+    def test_mcp_list_invalid_json_stops_before_app_server(self):
+        self.assert_mcp_list_failure_stops_before_app_server("mcp_list_invalid")
 
     def test_unset_sandbox_uses_user_configuration_without_agents_override(self):
         agents = self.cwd / ".agents"
