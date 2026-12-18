@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Rewrite Japanese once through Gemini 3.8 Flash via the agy runner."""
+"""Rewrite Japanese once through Gemini Helium via the agy runner."""
 
 from __future__ import annotations
 
@@ -13,7 +13,7 @@ import time
 import uuid
 from pathlib import Path
 
-MODEL = "gemini-3.8-flash-high"
+MODEL = "gemini-helium-high"
 AGY_RUN = Path(__file__).resolve().parents[2] / "agy" / "scripts" / "agy-run.py"
 WORK_DIR = Path(os.environ.get("XDG_STATE_HOME", Path.home() / ".local" / "state")) / "geminify" / "agy-jobs"
 SYSTEM_INSTRUCTION = """\
@@ -69,7 +69,7 @@ def ask(prompt: str) -> str:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Rewrite Japanese with Gemini 3.8 Flash via agy")
+    parser = argparse.ArgumentParser(description="Rewrite Japanese with Gemini Helium via agy")
     parser.add_argument("--text-b64", help="UTF-8 source text, standard base64")
     parser.add_argument("--file", help="Path to a UTF-8 source file")
     args = parser.parse_args()

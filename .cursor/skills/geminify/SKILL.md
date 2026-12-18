@@ -1,6 +1,6 @@
 ---
 name: geminify
-description: "読みにくい日本語を Gemini 4 Hydrogen（agy 経由）で読みやすくし、書き直しが原文を誤解していないか照合する。/geminify、geminify、日本語が読みにくい、で使う。"
+description: "読みにくい日本語を Gemini Helium（agy 経由）で読みやすくし、書き直しが原文を誤解していないか照合する。/geminify、geminify、日本語が読みにくい、で使う。"
 argument-hint: "[読みにくい日本語。空なら直前の出力]"
 disable-model-invocation: true
 ---

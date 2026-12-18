@@ -1,13 +1,13 @@
 ---
 name: geminify
-description: "読みにくい日本語を Gemini 3.8 Flash（agy 経由）で書き直し、親が原文と照合する。/geminify、geminify、日本語が読みにくい、で使う。"
+description: "読みにくい日本語を Gemini Helium（agy 経由）で書き直し、親が原文と照合する。/geminify、geminify、日本語が読みにくい、で使う。"
 argument-hint: "[読みにくい日本語。空なら直前の出力]"
 disable-model-invocation: true
 ---
 
 # Geminify
 
-読みにくい日本語を Gemini 3.8 Flash で一度だけ書き直します。モデルへの問い合わせは [agy の runner](../agy/references/runner.md) を plan mode で使います。親は原文と書き直しを比べ、意味の取り違えがないかを確認します。
+読みにくい日本語を Gemini Helium で一度だけ書き直します。モデルへの問い合わせは [agy の runner](../agy/references/runner.md) を plan mode で使います。親は原文と書き直しを比べ、意味の取り違えがないかを確認します。
 
 runner から委譲され、runner の前置きで他の AI CLI の起動を禁じられた実行者はこの Skill を使わず、必要な書き直しは親が行います。
 
