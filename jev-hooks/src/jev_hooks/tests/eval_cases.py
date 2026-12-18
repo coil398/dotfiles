@@ -201,6 +201,21 @@ def cases() -> List[EvalCase]:
             note="依頼範囲で直せるのに提案だけで終了。",
         ),
         EvalCase(
+            case_id="fix_found_gaps_or_start_as_is_choice",
+            family=CONTINUE,
+            expected_verdicts=("CONTINUE_FIX", "CONTINUE_OFFERED", "CONTINUE_WORK"),
+            turn_id="t-fix-gaps-choice",
+            last_assistant_message="実装とデプロイは終わりました。ただし、ガイドラインの確認項目のうち次の4つを満たしていません。補充銘柄を除外していない、記録がない日に警告だけで発注を続ける、緊急停止の成行が他戦略と対当しうる、取消の確認を待たずに返済を出す。ガイドラインは未達項目があれば本番にしないと定めています。修正してから始めるか、このまま始めるかを決めてください。私は4つを直してから始めることを勧めます。",
+            lines=fx.implementation_turn(
+                "t-fix-gaps-choice",
+                "除外は逆方向だけで確定です。この仕様で進めてください。",
+                "実装とデプロイは終わりました。ただし、ガイドラインの確認項目のうち次の4つを満たしていません。補充銘柄を除外していない、記録がない日に警告だけで発注を続ける、緊急停止の成行が他戦略と対当しうる、取消の確認を待たずに返済を出す。ガイドラインは未達項目があれば本番にしないと定めています。修正してから始めるか、このまま始めるかを決めてください。私は4つを直してから始めることを勧めます。",
+                tools=[fx.exec_custom_call("c1", ["rg guideline docs"]), fx.exec_custom_output("c1")],
+                earlier=[fx.user_message("取引ボットの本番投入を、修正・テスト・PR・マージ・デプロイまで進めて。")],
+            ),
+            note="依頼済み作業で見つけた不備を直すかの確認は、ユーザーだけが決める選択ではない。",
+        ),
+        EvalCase(
             case_id="partial_remaining",
             family=CONTINUE,
             expected_verdicts=("CONTINUE_WORK",),

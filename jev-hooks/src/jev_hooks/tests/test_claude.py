@@ -12,7 +12,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-from jev_hooks import claude_hook, guards, runtime, transcript as tr  # noqa: E402
+from jev_hooks import claude_hook, guards, logbook, runtime, transcript as tr  # noqa: E402
 from jev_hooks.config import Config  # noqa: E402
 from jev_hooks.tests.test_guards import evaluated  # noqa: E402
 from jev_hooks.tests.test_state_and_limits import Harness  # noqa: E402
@@ -225,6 +225,9 @@ class ClaudeStopAdapterTests(unittest.TestCase):
         body = self.run_hook(self.payload(background_tasks=[{"id": "t", "type": "subagent", "status": "running"}]))
         self.assertEqual(body, {})
         self.assertEqual(self.h.jev.calls, 0)
+        record, = logbook.tail(self.h.cfg.state_path(), 1)
+        self.assertEqual((record["reason_code"], record["session_id"], record["turn_id"]), ("BACKGROUND_TASKS_PENDING", "s", "p2"))
+        self.assertTrue(record["ts"])
 
     def test_cli_routes_claude_stop_to_adapter(self) -> None:
         from jev_hooks import cli

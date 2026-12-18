@@ -63,7 +63,17 @@ def run_hook(stdin: Any, stdout: Any, environ: Optional[Dict[str, str]] = None, 
         if cfg.mode != "off":
             logbook.append(
                 cfg.state_path(),
-                {"verdict": policy.SKIPPED, "reason_code": mapped["_skip"], "action": "allow", "event": "Stop", "runtime": "claude"},
+                {
+                    "ts": logbook.now_iso(),
+                    "event": "Stop",
+                    "runtime": "claude",
+                    "session_id": mapped["session_id"],
+                    "turn_id": mapped["turn_id"],
+                    "stop_hook_active": mapped["stop_hook_active"],
+                    "verdict": policy.SKIPPED,
+                    "reason_code": mapped["_skip"],
+                    "action": "allow",
+                },
                 cfg.log_max_bytes,
             )
         stdout.write("{}")

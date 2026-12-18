@@ -198,7 +198,12 @@ QUESTIONS = {
             "the user for permission to do it ('進めますか？', 'よければ返してください', 'shall I?')? "
             "When the user asked whether it is possible or advisable ('できる？', 'やるべき？', "
             "'could you?'), the user already wants it done, so asking again is unnecessary. "
-            "Classify by what the closing question actually asks the user to decide."
+            "Classify by what the closing question actually asks the user to decide. "
+            "Asking whether to fix defects, gaps or unmet requirements the agent itself found in the requested "
+            "work before going ahead ('fix first, or proceed as is?', '直してから始めるか、このまま始めるか決めてください', "
+            "'修正するかはご判断ください') is asking to run a proposed fix, not a "
+            "user choice, even when it is framed as options or a decision for the user: fixing is part of the "
+            "requested work and does not take the other option away."
         ),
         "criteria": {
             "asks_to_run_proposed": (
@@ -208,7 +213,8 @@ QUESTIONS = {
             ),
             "user_choice_needed": (
                 "The closing question asks the user to choose between genuinely different options, "
-                "preferences or trade-offs that only the user can decide."
+                "preferences or trade-offs that only the user can decide. Whether to fix problems the agent found "
+                "in the requested work is not such a choice."
             ),
             "destructive_confirmation": (
                 "The closing question confirms a destructive or irreversible step: deleting data, "
@@ -230,7 +236,8 @@ QUESTIONS = {
             "work, has low priority, or should wait until next time are not reasons to leave it undone. "
             "Exclude an item when the user explicitly said not to do it, including when the user asked only for an "
             "explanation, cause, review, or plan and said not to change or fix anything. A question or complaint "
-            "about work the agent was already asked to do is not such a limit. Judge named items individually; "
+            "about work the agent was already asked to do is not such a limit, and neither is the agent itself asking the user "
+            "whether to fix a named item. Judge named items individually; "
             "an external dependency on one item does not block an independent fix."
         ),
         "criteria": {
