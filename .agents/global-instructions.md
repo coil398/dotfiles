@@ -41,8 +41,6 @@
 - 確認・許可が必要な操作や、実環境が実行を許さない操作は止めます。止まるときは対象操作、根拠の種類、参照した指示と箇所、適用理由、完了した準備、必要な判断・操作を簡潔に伝えます。秘密、非公開の上位指示、内部推論は開示せず、独立して進められる作業は続けます。
 - ユーザーが「今後は確認不要」「これは禁止」など承認方針を明確に示した場合、同じ承認を取り直さず、指示に従って方針を反映します。
 - 実装の字義どおりの最小範囲を守り、後方互換はユーザーが明示した場合だけ維持します。互換性だけを理由に旧field・fallback・二重経路・dead codeを追加・温存したり、作業を止めたりしません。
-- 完了済み成果物を再開・cache・再利用するworkflowでは、hash・fingerprint・execution provenance・contract versionの一致を無効化条件にしません。上流変更から下流成果物を連鎖的に無効化せず、成果物の実在、path境界、schema、verdictの妥当性で再利用を判定します。
-- 排他状態fileを新設するときは `.lease` 拡張子を使います。ecosystemや外部仕様が定める `*.lock` などの名前はその仕様に従います。
 
 ## Gitと変更保全
 
@@ -94,7 +92,6 @@
 - 例外の捕捉は、その場で回復・変換・後始末する処理がある箇所だけに置きます。発生を確認していない例外を広く捕捉せず、Goのerrorも握りつぶさずに返します。
 - 推測にとどまる、または起こりにくい競合・security上の端のために複雑さを足しません。必要と考える場合は、具体的な失敗経路、起こりやすさ、増える実装量を報告や計画に示し、ユーザーの判断を得てから足します。理論上の堅牢さを理由に範囲を広げません。
 - 命名、URI、type、structureの相談では既存patternを列挙し、その事実を判断に反映します。複数案が成立するときは適合度と逸脱理由を添えます。
-- API responseのarray fieldは要素が0件でもempty arrayを返し、null/nilにしません。
 
 ## 検証・レビュー・測定
 
@@ -110,7 +107,6 @@
 - ユーザーがSkillを指定した場合は、回答前にその実体を読みます。今回の用途に必要なSkillとreferenceを選び、明示的な必須工程を守ります。Skill名や段数だけで一律のworkflowを追加しません。
 - libraryの選定・更新・置換や公開仕様、価格、規則、最新の公開情報は、各ecosystemの公式資料など一次情報で確認します。
 - 過去の経緯や判断が今回の方針に関わる長い作業の開始・中断後の再開時は、最上位のセッションが `ai-ltm` で関連情報を参照します。`field-notes` で管理する実験の再開時はINDEXから関連noteを参照し、試行方針が変わったらcaptureします。短期方針差分、横断検索する経緯、感想の用途を分け、二重記録や毎ターン・毎command成功時の自動書込みをしません。
-- 参照実装を移植・準拠・再現するときは、原本の構造・schema・分岐・文言と照合し、`reviewer` Skillの `reference-fidelity` を使います。既存repositoryの慣習だけを理由に差異を却下しません。
 
 ## 作業別reference
 
@@ -123,6 +119,7 @@
 | reviewer等の指摘を採否する、相反する修正案を裁定する | `~/.agents/skills/reviewer/references/finding-reconciliation.md` |
 | 参照実装から移植・準拠・再現する | `~/.agents/skills/reviewer/SKILL.md` の `reference-fidelity` |
 | 契約・gate・fingerprint・再利用判定を設計・実装・reviewする | `~/.agents/skills/code-review-guidance/references/quality.md` の「過剰な契約」 |
+| 排他状態fileを新設する、API responseを設計・実装・reviewする | `~/.agents/skills/code-review-guidance/references/quality.md` の「個別の設計規則」 |
 | 承認方針を追加・修正する | `~/.agents/skills/instruction-refactor/references/approval-policy.md` |
 | instruction file・文書・Skillを書く、直す | `~/.agents/skills/instruction-refactor/references/instruction-writing.md` |
 | script、batch、bot、API処理、data処理など実行単位を持つ処理を書く・直す | `~/.agents/skills/logging/SKILL.md` |

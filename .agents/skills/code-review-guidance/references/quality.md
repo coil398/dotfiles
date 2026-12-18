@@ -38,3 +38,12 @@
 - 型・lint・テストを、別の JSON contract・oracle・closure 層で二重化する
 - 時点・実行ID・固定hashなど偶然的な値への依存を、回帰防止のために通常経路へ置く
 - 再発防止だけを目的とした meta gate
+
+完了済み成果物を再開・cache・再利用するworkflowでは、hash・fingerprint・execution provenance・contract versionの一致を無効化条件にしない。上流変更から下流成果物を連鎖的に無効化せず、成果物の実在、path境界、schema、verdictの妥当性で再利用を判定する。
+
+### 個別の設計規則
+
+排他状態fileやAPI responseを設計・実装・レビューするときに使う。
+
+- 排他状態fileを新設するときは `.lease` 拡張子を使う。ecosystemや外部仕様が定める `*.lock` などの名前はその仕様に従う。
+- API responseのarray fieldは要素が0件でもempty arrayを返し、null/nilにしない。
