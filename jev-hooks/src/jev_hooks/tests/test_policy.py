@@ -309,7 +309,7 @@ class BuildStateTests(unittest.TestCase):
             self.assertNotIn(omitted, blob)
         self.assertEqual(state["auto_continuation"]["count_this_turn"], 1)
         self.assertIn("_note", state)
-        self.assertLess(len(json.dumps(state, ensure_ascii=False)), 4_500)
+        self.assertLess(len(json.dumps(state, ensure_ascii=False)), 8_100)
 
     def test_last_tool_status_reports_empty_last_result_and_recovery(self) -> None:
         cases = (

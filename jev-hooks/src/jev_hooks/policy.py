@@ -35,7 +35,7 @@ VERDICTS = (
 )
 
 # Size bounds for the state sent to Jev (characters, after redaction).
-USER_MESSAGE_CHARS = 100
+USER_MESSAGE_CHARS = 1000
 FINAL_MESSAGE_CHARS = 2000
 COMPACTED_CONTEXT_CHARS = 600
 MAX_USER_MESSAGES = 4
