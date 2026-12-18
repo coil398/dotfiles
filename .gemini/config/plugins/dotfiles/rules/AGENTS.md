@@ -12,7 +12,7 @@
 - Carbon: 第二意見。Claudeの両枠とCodex枠がどちらも尽きたときは、共有 `agy` Skillの `consult` で相談・反証・独立レビュー・設計相談・熟考を担う最終フォールバック。探索はHaikuのClaude Code枠とLunaのCodex枠がどちらも尽きたときに `consult_light` を担う
 - Lunaは手順まで決まった実装、Solは原因・設計の判断を伴う実装。`dotfiles:codex` の「範囲を決めた実装」（`worker` / `expert`）。
 - Sonnetは目的・完了条件が決まり、既存パターン内で手順を任せる実装。`dotfiles:claude` の「範囲を決めた実装」。
-- Claudeの実装はGoogleのClaude枠を先に使い、枯渇時はClaude Codeへ。Codex枠が尽きたらLunaの作業はSonnet、Solの作業はOpus。Claudeの両枠が尽きたらSonnetの作業はSol。Codex枠とClaudeの両枠が尽きたら共有 `agy` SkillでHydrogen high / autoを使い、Sol相当の難所はHydrogen xhigh / autoにします。
+- Claudeの実装はGoogleのClaude枠を先に使い、枯渇時はClaude Codeへ。Codex枠が尽きたらLunaの作業はSonnet、Solの作業はOpus。Claudeの両枠が尽きたらSonnetの作業はSol。Codex枠とClaudeの両枠が尽きたら共有 `agy` SkillでHelium high / autoを使い、Sol相当の難所はHelium xhigh / autoにします。
 - Haikuは所在の探索・横断検索・ログの絞り込み。`dotfiles:claude` の「探索」。コードを読んで経路や仕組みを整理する調査はLuna。`dotfiles:codex` の「コード調査」。HaikuのClaude Code枠とLunaのCodex枠の片方が尽きたら残っている側を使い、どちらも尽きたら、独立した探索が必要な場合はCarbon（`consult_light`）、親の直接確認で足りる場合は親Neonが直接探索します。
 - FableのClaude Code枠が尽きた場合は、枯渇による切り替えを明示してAstraを使い、Codex枠も尽きていればGoogleのClaude枠でOpus、Codex枠とGoogleのClaude枠も尽きていればCarbon（`consult`）を使います。代替担当には `deepthink` の役割referenceの実体絶対パスを渡し、同じ single / panel の入力で起動します。
 

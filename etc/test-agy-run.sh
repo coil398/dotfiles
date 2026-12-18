@@ -209,7 +209,7 @@ check("run id collision", code == 2 and s["wait_status"] == "invocation_error"
       and s["done"]["created"] is False, s)
 
 # 3. permission requests are rejected and surfaced.
-code, s = run("perm", scenario="permission", mode="auto", model="gemini-4-hydrogen-xhigh")
+code, s = run("perm", scenario="permission", mode="auto", model="gemini-helium-xhigh")
 auto_start = [r for r in records() if r["event"] == "start"][-1]
 check("auto mode sets delegated env", auto_start["autosync_skip"] == "1"
       and auto_start["delegated"] == "1", auto_start)

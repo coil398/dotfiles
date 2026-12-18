@@ -20,7 +20,7 @@ Luna への 1 job は 1 段（1 commit 相当の変更とその確認）に絞�
 |---|---|---|
 | Claude Code | 共有 `/codex` runner の `gpt-6-luna`（effort は共有 Codex の worker の目安で選ぶ） | `--claude` で Sonnet（`general-purpose` に `model: "sonnet"` を指定） |
 | Codex | dotfiles の Codex native collaboration 設定にある既定 | — |
-| Antigravity | 下表からLuna・Sonnet・Solを選ぶ | Codex枠が尽きたら`dotfiles:claude`の実装（Lunaの作業はSonnet、Solの作業はOpus）。Claudeの両枠が尽きたらSonnetの作業はSol。Codex枠とClaudeの両枠が尽きたら共有`agy` SkillでHydrogen high / auto（Sol相当の難所はxhigh） |
+| Antigravity | 下表からLuna・Sonnet・Solを選ぶ | Codex枠が尽きたら`dotfiles:claude`の実装（Lunaの作業はSonnet、Solの作業はOpus）。Claudeの両枠が尽きたらSonnetの作業はSol。Codex枠とClaudeの両枠が尽きたら共有`agy` SkillでHelium high / auto（Sol相当の難所はxhigh） |
 | その他 | 各runtimeの既存primitive | — |
 
 Antigravityでは親が依頼時点で具体化できる範囲を基準に選ぶ。次の配分は運用の振り返りで見直す目安とする。
@@ -31,11 +31,11 @@ Antigravityでは親が依頼時点で具体化できる範囲を基準に選ぶ
 | Sonnet | 目的と完了条件が決まり、既存パターン内で変更手順を担当に任せられる | `dotfiles:claude`「範囲を決めた実装」の `sonnet` |
 | Sol | 原因が未確定、参考にできる既存パターンがない、または複数条件を統合して設計を選ぶ | `dotfiles:codex`「範囲を決めた実装」の条件統合（`expert`） |
 
-AntigravityからのClaude実装は、GoogleのClaude枠を先に使い切り、枯渇時にClaude Codeへ切り替える。他の親runtimeから共有`agy` Skillへ実装を委譲する場合も、Codex枠とClaudeの両枠が尽きた後にHydrogen high / autoを使い、難所は共有`agy` Skillの配分に従いxhighを選べる。
+AntigravityからのClaude実装は、GoogleのClaude枠を先に使い切り、枯渇時にClaude Codeへ切り替える。他の親runtimeから共有`agy` Skillへ実装を委譲する場合も、Codex枠とClaudeの両枠が尽きた後にHelium high / autoを使い、難所は共有`agy` Skillの配分に従いxhighを選べる。
 
 Claude Code でユーザーが選んだ実装担当は、そのセッションで指定を変更するまで使う。`--codex` は既定経路の明示。能力不足によるLunaからの引き継ぎ先は親runtimeにかかわらずSol / highとし、AntigravityのSonnetからの引き継ぎも同じ経路を使う。
 
-Codex枠が尽きている場合の引き継ぎ先は、Claudeの両枠のどちらかが残っていればOpus、Claudeの両枠も尽きていればHydrogen xhigh / autoとする（Hydrogen highからの能力不足による引き継ぎ先もHydrogen xhigh / auto）。最初からSol相当の難所としてHydrogen xhighを選ぶのは枯渇時の初期配分であり、能力不足による引き継ぎとは別に扱う。
+Codex枠が尽きている場合の引き継ぎ先は、Claudeの両枠のどちらかが残っていればOpus、Claudeの両枠も尽きていればHelium xhigh / autoとする（Helium highからの能力不足による引き継ぎ先もHelium xhigh / auto）。最初からSol相当の難所としてHelium xhighを選ぶのは枯渇時の初期配分であり、能力不足による引き継ぎとは別に扱う。
 
 Antigravityでユーザーが特定の実装モデルを明示した場合は、既定や枯渇順にかかわらずそのモデルを使う。
 

@@ -9,7 +9,7 @@
 | `--prompt-file PATH` または `--prompt TEXT` | どちらか一方。非空。既定は絶対pathのfile。runnerは先頭に委譲実行者向けの固定前置き（別AI CLI・サブエージェント・多agent機能・`agy` Skillを使わない、recallしない、commit・push・外部送信をしない、planでは編集せず、コマンド実行が拒否されるためファイル読み取りtoolを使い実行結果は親に依頼する、autoでは依頼された範囲だけ編集する、自分の確認は完了まで実行する、親が監視する長時間の処理は起動を確認したら返り監視しない、大きなログは必要行に絞る）を付けて保存する |
 | `--cwd PATH` | 必須。既存directoryの絶対path。canonical化し、`agy acp` のprocess cwdと `session/new`・`session/load` の `cwd` の両方に渡す |
 | `--provider {agy,claude}` | 任意。既定は `agy`。`claude` はClaude Code ACP providerを使う |
-| `--model ID` | 必須。`agy models` にある完全なmodel id（例 `gemini-4-hydrogen-xhigh`）。`[A-Za-z0-9._-]+` |
+| `--model ID` | 必須。`agy models` にある完全なmodel id（例 `gemini-helium-xhigh`）。`[A-Za-z0-9._-]+` |
 | `--mode {plan,auto,default}` | 必須。`agy` は相談に `plan`、実装に `auto`。`claude` は相談・レビューに `plan`、実装に `auto`、読み取り調査に `default` |
 | `--effort LEVEL` | `claude` providerで必須。`low`、`medium`、`high`、`xhigh`、`max` のいずれか。`agy` providerでは指定しない |
 | `--work-dir PATH` | 必須の絶対path。無ければmode `0700` で作成。置き場は [pir2/references/sanitized-cwd.md](../../pir2/references/sanitized-cwd.md) に従い、親の `RUN_DIR` があればそれを使い、単発時は `../../pir2/scripts/reserve-run-dir.sh` で確保する |

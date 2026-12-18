@@ -128,7 +128,7 @@ PIR²、IR、debug、epic、review-prは共通レビューへ入力を渡し、�
 | Sonnet | 目的・完了条件が決まり、既存パターン内で手順を任せる実装 | `dotfiles:claude`「範囲を決めた実装」 | Google「Claude and GPT models」、枯渇時はClaude Code |
 | Sol | 原因・設計の判断を伴う実装、能力不足によるLuna・Sonnetからの引き継ぎ | `dotfiles:codex`「範囲を決めた実装」（`expert`）、`implementation handoff` | Codex |
 | Haiku | 所在の探索、横断検索、ログの絞り込み | `dotfiles:claude`「探索」 | Claude Code |
-| Hydrogen | Codex枠とClaudeの両枠が尽きた後、または明示指定時の実装 | 共有 `agy` Skill の「範囲を決めた実装」（`high` / 難所は `xhigh`、`auto`） | Google「Gemini Models」 |
+| Helium | Codex枠とClaudeの両枠が尽きた後、または明示指定時の実装 | 共有 `agy` Skill の「範囲を決めた実装」（`high` / 難所は `xhigh`、`auto`） | Google「Gemini Models」 |
 
 実装の担当選択・切り替え・引き継ぎは[既定の実装担当](.agents/skills/delegation/references/implementation-delegation.md#既定の実装担当)、レビュー・相談・熟考・探索のフォールバックとユーザーが明示したモデルの優先は[Antigravityの規則](.gemini/config/plugins/dotfiles/rules/AGENTS.md)に従います。
 
