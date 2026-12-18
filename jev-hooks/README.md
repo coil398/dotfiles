@@ -55,10 +55,10 @@ stateディレクトリとtask state・JSONLログは、書込時にowner限定�
 
 | 入り口 | Claude Code | Codex | Cursor | Grok Build | Devin CLI | Antigravity |
 |---|---|---|---|---|---|---|
-| 完了・成果物・不要な再承認 | Stop継続 | Stop継続 | 未登録 | 未登録 | Stop継続 | Stop継続 |
+| 完了・成果物・不要な再承認 | Stop継続 | Stop継続 | stop継続 | 未登録 | Stop継続 | Stop継続 |
 | 質問前・再試行・編集・委譲 | PreToolUse助言 | PreToolUse助言 | 未登録 | PreToolUse観測 | 未登録 | 未登録 |
 | 許可判定 | PermissionRequest | 未登録 | 未登録 | 未登録 | 未登録 | PreToolUse |
-| ツール結果・失敗 | PostToolUse/Failure | PostToolUse | 未登録 | PostToolUse/Failure観測 | 未登録 | 未登録 |
+| ツール結果・失敗 | PostToolUse/Failure | PostToolUse | postToolUse/Failure | PostToolUse/Failure観測 | 未登録 | 未登録 |
 
 Claude CodeとCodexのtool/prompt追加context（`hookSpecificOutput.additionalContext`）、Cursorのpost-tool追加context、Grokの観測専用出力を区別します。Grokのpassiveイベントはstdoutが無視されるため、Stop再開を実装済みとは扱いません。CursorのpreToolUseは追加contextを安全に渡す契約を確認できないため登録しません。Claude CodeのPreToolUseは`permissionDecision`を出さず、contextはツール結果の横に届きます。
 
@@ -113,11 +113,10 @@ Claude CodeのPermissionRequestは `Bash|Monitor|Edit|Write|MultiEdit|NotebookEd
 
 ```sh
 bash etc/sync-codex.sh
+bash etc/sync-cursor.sh
 bash etc/sync-devin.sh
 python3 jev-hooks/install.py grok
 ```
-
-`etc/sync-cursor.sh` はJev所有のCursor hook entryを削除します。
 
 既存の他hook・設定を保持し、Jev所有エントリを更新します。`etc/link.sh`のGrok配備もinstallerを呼びます。Codexの生成設定は手編集せず、syncが通常のhook定義hashを記録します。現在のセッションへの即時反映は前提にせず、新セッションで実際の発火を確認してください。
 
