@@ -1428,7 +1428,7 @@ if [ "$LINK_MODE" = ai-runtimes-only ]; then
         echo "[link.sh] error: AI runtime deployment failed" >&2
         exit 1
     fi
-    echo "Deploy AI runtimes completed."
+    echo "Deploy AI runtimes completed (partial deployment; run etc/sync-all.sh to deploy and verify every runtime)."
     exit 0
 fi
 
@@ -1437,7 +1437,7 @@ if [ "$LINK_MODE" = global-instructions-only ]; then
         echo "[link.sh] error: global instructions deployment failed" >&2
         exit 1
     fi
-    echo "Deploy global instructions completed."
+    echo "Deploy global instructions completed (partial deployment; run etc/sync-all.sh to deploy and verify every runtime)."
     exit 0
 fi
 
@@ -1454,7 +1454,7 @@ if [ "$LINK_MODE" = codex-cursor-only ]; then
         echo "[link.sh] error: shared runtime deployment failed" >&2
         exit 1
     fi
-    echo "Deploy Codex/Cursor runtimes completed."
+    echo "Deploy Codex/Cursor runtimes completed (partial deployment; run etc/sync-all.sh to deploy and verify every runtime)."
     exit 0
 fi
 

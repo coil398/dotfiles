@@ -319,6 +319,8 @@ Claude native入口、submoduleのSkill、`.system`、インストール済み�
 
 ### 変更したときの反映
 
+`bash etc/sync-all.sh` is the single entrypoint for full runtime deployment and verification. It runs the full `etc/link.sh` mode, synchronizes Claude user-scope MCP when the `claude` CLI is available, runs `--check` for Cursor, Antigravity, OpenCode, Devin, and Antigravity settings, runs `etc/check-shared-drift.sh`, and compares the tracked diff and untracked file list before and after deployment to detect regenerated repository files. Each stage records `OK`, `FAIL`, or `SKIP`, and later stages continue after failures. `SYNC-ALL: COMPLETE` with exit code 0 means every stage passed; `SYNC-ALL: INCOMPLETE` with exit code 1 means one or more stages failed; `SYNC-ALL: PARTIAL` with exit code 3 means at least one stage was skipped and none failed. Optional pstack (`etc/sync-pstack.sh` and `etc/sync-pstack-runtimes.sh`), private skills (`etc/sync-private-skills.sh`), and gemini-task-mcp (`etc/sync-gemini-task-mcp.sh`) synchronization is outside this entrypoint. The `etc/link.sh` partial modes deploy only their named scope.
+
 | 変えたもの | 編集する原本 | 反映 |
 |---|---|---|
 | 共通の作業方針・回答書式 | `.agents/global-instructions.md` | `bash etc/link.sh --global-instructions-only` |

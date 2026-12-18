@@ -94,6 +94,7 @@ dotfiles/
 | `etc/link.sh` | `$HOME/dotfiles/.??*` を `$HOME/` に symlink。`.claude/` / `.codex/` は個別にリンク。`.mcp.json` は除外 |
 | `etc/link.sh --global-instructions-only` | 共通指示だけを各 runtime の global 配置先へ反映 |
 | `etc/link.sh --ai-runtimes-only` | Codex/Cursor/Grok/共通指示/Gemini/Devin/DeepSeek Harnessを配布。WSLからはWindows Claudeのglobal entryと共通skillも配布するが、WSL側Claude native設定とOpenCode生成は対象外 |
+| `etc/sync-all.sh` | 全runtimeを配布して既存の照合を実行。最終行が `SYNC-ALL: COMPLETE` のときだけ全runtime反映済み。`link.sh` の部分モードは部分配布 |
 | `etc/set.sh` | OS 判定、GNOME Terminal カラー設定、ディレクトリ構成の整理 |
 | `etc/load.sh` | OS 判定 (`is_osx`, `is_linux`)、テキスト操作、出力ヘルパー等のシェル関数 |
 | `etc/sync-mcp.sh` | `mcp-servers.json` を読み、`claude mcp add-json -s user` で `~/.claude.json` に登録。`install.sh` / `etc/init.sh` 末尾で自動実行 |

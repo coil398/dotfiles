@@ -15,6 +15,7 @@
 
 ## セットアップと配布
 
+- 全runtimeの配布と照合は `bash etc/sync-all.sh` を使い、最終行が `SYNC-ALL: COMPLETE` のときだけ全runtime反映済みとします。
 - 新規の一般セットアップは `etc/init.sh`、Codespaces専用セットアップは `install.sh`、既存設定のリンク再展開は `sh etc/link.sh` を使います。
 - 共通指示だけを更新・配布するときは `bash etc/link.sh --global-instructions-only` を使います。全runtimeのsourceやnative設定を反映する場合は対象に合ったsync/linkを選びます。
 - Codex/Cursorだけを生成・配布するときは `bash etc/link.sh --codex-cursor-only` を使います。`bash etc/link.sh --ai-runtimes-only` はCodex、Cursor、Grok、共有指示、Gemini、Devin、DeepSeek Harnessを配布し、WSLから実行した場合はWindows Claudeのglobal entryと共通skillも配布します。ただしWSL側のClaude native設定・skillsは対象外で、OpenCodeも生成しません。全runtime反映済みとは扱わず、OpenCodeは `bash etc/sync-opencode.sh` または通常の `link.sh` で反映します。
