@@ -1,6 +1,6 @@
 ---
 name: explorer
-description: 場所が分からない探索、横断検索、Web調査で事実を集めて返します。
+description: Haikuで動く読み取り専用の事実収集担当。場所が分からないコード・設定の横断検索と、Web・Slack・Notionの調査で事実を集めて返信で返します。ファイル・git・記憶は変更しません。原因推論、設計判断、レビュー、熟考には使わず、pathが分かっている数ファイルの確認には使いません。
 model: haiku
 omitClaudeMd: true
 tools: Read, Grep, Glob, Bash, WebSearch, WebFetch, ToolSearch, mcp__slack__slack_search_public_and_private, mcp__slack__slack_search_public, mcp__slack__slack_read_channel, mcp__slack__slack_read_thread, mcp__slack__slack_read_canvas, mcp__slack__slack_read_file, mcp__slack__slack_search_channels, mcp__slack__slack_search_users, mcp__slack__slack_read_user_profile, mcp__notion__notion-search, mcp__notion__notion-fetch, mcp__notion__notion-query-data-sources, mcp__notion__notion-get-comments, mcp__claude_ai_Slack__slack_search_public_and_private, mcp__claude_ai_Slack__slack_search_public, mcp__claude_ai_Slack__slack_search_channels, mcp__claude_ai_Slack__slack_search_users, mcp__claude_ai_Slack__slack_read_channel, mcp__claude_ai_Slack__slack_read_thread, mcp__claude_ai_Slack__slack_read_canvas, mcp__claude_ai_Slack__slack_read_file, mcp__claude_ai_Slack__slack_read_user_profile, mcp__claude_ai_Notion__notion-search, mcp__claude_ai_Notion__notion-fetch, mcp__claude_ai_Notion__notion-query-data-sources, mcp__claude_ai_Notion__notion-get-comments
