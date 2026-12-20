@@ -1,37 +1,37 @@
 ---
 name: gemini-swarm
-description: Use when Antigravity `/swarm` is started or a Gemini-only swarm workflow is explicitly requested. Gemini Neon coordinates, delegates exploration and implementation to Gemini Helium and design consultation and independent review to Gemini Carbon, and writes walkthrough.md.
+description: Antigravity の `/swarm` 起動時、または Gemini モデルだけで完結する swarm ワークフローを明示されたときに使います。親の Gemini Neon が計画と統合を担い、Gemini Helium に探索と実装、Gemini Carbon に設計相談と独立レビューを委譲し、`walkthrough.md` の作成まで行います。
 ---
 
-# Gemini swarm workflow
+# Gemini swarm ワークフロー
 
-## Scope
+## 適用範囲と基本方針
 
-Use Antigravity's built-in `swarm` tool explicitly and complete the workflow with Gemini models only. Do not launch external CLIs such as Codex or Claude Code. Avoid adding workers for a single-file or small change that does not need them.
+Antigravity 組み込みの `swarm` ツールを明示的に使い、Gemini モデルのみで完結させます。Codex や Claude Code などの外部 CLI は起動しません。単独ファイルや小規模な変更では、不要なワーカーを増やしません。
 
-## Roles and models
+## 役割とモデル
 
-Use `swarm{action: "add"}` with an explicit model. Check available model labels with `swarm{action: "models"}` first when needed.
+`swarm{action: "add"}` ではモデルを明示して固定します。必要に応じて起動前に `swarm{action: "models"}` で環境の利用可能なモデル表記を確認します。
 
-| Role | Model | Workspace | Responsibility |
+| 役割 | モデル | Workspace | 担当 |
 |---|---|---|---|
-| Coordinator (parent/current conversation) | Gemini Neon (High) | main workspace | Drive work, plan, split non-overlapping files, integrate and kill share branches, accept results, write `walkthrough.md`. |
-| Scout (exploration) | Gemini Helium (Medium); Gemini Helium (High) for broad or complex research | `workspace: "inherit"` | Read-only code, call path, and specification research with `path:line` evidence. |
-| Consultant (design and assumptions) | Gemini Carbon (High); Gemini Carbon (Medium) for light checks | `workspace: "inherit"` | Read-only design gap, assumption challenge, and unresolved decision review. |
-| Implementer | Gemini Helium (High); Gemini Helium (XHigh) for parallel work, complex state transitions, or difficult rework | Single worker: `workspace: "inherit"`; parallel: `workspace: "share"` | Implement the assigned independent scope and run specified checks. |
-| Verifier (independent review) | Gemini Carbon (High) | `workspace: "inherit"` | Read-only (may run tests, must not edit). Compare request, plan, `Non-Goals`, `git diff <BASE_REV>`, and test results. Return `VERDICT: PASS | FAIL` with `path:line` evidence and checklist material for `walkthrough.md`. |
+| Coordinator（親、現在の会話） | Gemini Neon (High) | main workspace | 進行、計画、ファイル重複のない作業分割、`share` branch の統合と `kill`、最終受入、`walkthrough.md` の出力を担います。 |
+| Scout（探索・調査） | Gemini Helium (Medium)。広範囲または複雑な調査は Gemini Helium (High) | `workspace: "inherit"` | 読み取り専用でコード、呼び出し経路、仕様を調べ、`path:line` の根拠を添えて報告します。 |
+| Consultant（設計相談・前提確認） | Gemini Carbon (High)。軽い確認は Gemini Carbon (Medium) | `workspace: "inherit"` | 読み取り専用で設計の穴、前提への反証、未決定事項を返します。 |
+| Implementer（実装・修正） | Gemini Helium (High)。並行処理（concurrency）、複雑な状態遷移、失敗後の再修正などの難所は Gemini Helium (XHigh) | 単独は `workspace: "inherit"`、並列は `workspace: "share"` | 割り当てられた独立範囲を実装し、指定コマンドで検証します。 |
+| Verifier（独立レビュー・検証） | Gemini Carbon (High) | `workspace: "inherit"` | 読み取り専用です。テスト実行はできますが編集は禁止です。元の依頼、計画、`Non-Goals`、`git diff <BASE_REV>`、テスト結果を照合し、`VERDICT: PASS` / `FAIL` と `path:line` の根拠、`walkthrough.md` 用チェックリスト材料を返します。 |
 
-## Operating rules
+## 運用規律
 
-Start a fresh worker for every work unit, rework round, and review. Clean up finished workers with `swarm{action: "kill"}`.
+各作業単位、修正ラウンド、レビューごとに新しいワーカーを起動します。役目を終えたワーカーは `swarm{action: "kill"}` で片付けます。
 
-Before parallel shared-workspace implementation, record `BASE_REV=$(git rev-parse HEAD)`. Each Implementer creates a local branch (for example, `git checkout -b swarm/<worker>`), stages only assigned files, commits, and reports checks. Never use `git add -A`. The Coordinator verifies commit SHA and diff, merges on main with `git merge --no-edit <worker-branch>`, then kills the worker and deletes the branch with `git branch -D <worker-branch>`. Merge before kill because kill removes the share workspace and unmerged commits.
+並列の共有 workspace で実装する前に `BASE_REV=$(git rev-parse HEAD)` を記録します。各 Implementer はローカル branch（例: `git checkout -b swarm/<worker>`）を作り、担当ファイルだけを stage して commit し、検証結果を報告します。`git add -A` は使いません。Coordinator は commit SHA と diff を確認し、main 側で `git merge --no-edit <worker-branch>` を完了してからワーカーを kill し、その後 `git branch -D <worker-branch>` で branch を削除します。kill は共有 workspace と未マージ commit を削除するため、必ず先に merge します。
 
-`@name` wakes that worker immediately. Address briefs and reports only to necessary members, such as `Report ONLY to @coordinator`; avoid unnecessary `@all` and unrelated mentions. The Coordinator owns final commits and pushes in the shared worktree.
+`@name` は対象ワーカーを即座に起こします。brief と報告の宛先は必要なメンバーに限定します（例: `Report ONLY to @coordinator`）。不要な `@all` や無関係なメンバーへのメンションは避けます。共有作業ツリーでの最終 commit と push は Coordinator が行います。
 
-## Workflow
+## 手順
 
-1. **Research and plan (Neon, with Scout or Consultant as needed).** Confirm requirements and target code. Start Scout in parallel for broad research, collect its report, then kill it. Define independent work units with non-overlapping file ownership, `Non-Goals`, checks, and unresolved decisions. Ask Carbon for design challenge when assumptions or design are uncertain. Ask the user before implementation when a decision requires their judgment.
-2. **Implement and integrate (Helium).** Record `BASE_REV`. Start an Implementer per work unit, using `workspace: "share"` for parallel work and `workspace: "inherit"` for a single worker. Brief it with purpose, owned files, prohibited scope, `Non-Goals`, completion criteria, and check commands. For share workers, merge, kill, then delete the branch in that order. Run full build and tests on main after integration.
-3. **Independent review and rework (Carbon, Helium as needed).** Give a fresh Carbon High Verifier the original request, plan, `Non-Goals`, `git diff <BASE_REV>`, and parent check results, without implementer conversation history. On `VERDICT: FAIL`, use a fresh Implementer (Helium XHigh for difficult rework), retest, and get a fresh Verifier review. Limit rework and re-review to two rounds in principle. Kill the Verifier after `VERDICT: PASS`.
-4. **Write walkthrough and report (Neon).** Compare verifier checklist material with the actual diff. Write `<appDataDir>/brain/<conversation-id>/walkthrough.md` outside the git worktree. Include implicit decisions and confirmation points, regression-prone changes with `path:line`, checks run and unverified boundaries, and a suggested reading order. In the final report, provide the walkthrough path and briefly note any decisions needing the user's judgment.
+1. **調査と計画（Neon、必要に応じて Scout / Consultant）**: 要件と対象コードを確認します。広範な調査では Scout を並列起動し、結果を回収してから kill します。ファイル所有権が重複しない作業単位、`Non-Goals`（触らない範囲）、検証コマンド、未決定事項を整理します。設計や前提に迷いがあれば Carbon に反証を求めます。ユーザー判断が必要な分岐は実装前に確認します。
+2. **実装と統合（Helium）**: `BASE_REV` を記録します。作業単位ごとに Implementer を起動し、並列では `workspace: "share"`、単独では `workspace: "inherit"` を使います。brief に目的、所有ファイル、変更禁止範囲、`Non-Goals`、完了条件、検証コマンドを明記します。共有 workspace のワーカーは merge、kill、branch 削除の順に統合します。main 側で全体のビルドとテストを実行します。
+3. **独立レビューと修正（Carbon、必要に応じて Helium）**: 新しい Carbon High Verifier に元の依頼、計画、`Non-Goals`、`git diff <BASE_REV>`、親の検証結果を渡し、実装者の会話履歴は渡しません。`VERDICT: FAIL` の場合は新しい Implementer で修正し、難所では Helium XHigh を使います。再テスト後、新しい Verifier で再確認します。修正と再確認は原則2周までとします。`VERDICT: PASS` を得たら Verifier を kill します。
+4. **walkthrough の出力と最終報告（Neon）**: Verifier のチェックリスト材料を実差分と照合します。git 作業ツリー外の `<appDataDir>/brain/<conversation-id>/walkthrough.md` に書き出します。「暗黙の決定事項と確認点」「回帰リスクのある変更箇所（`path:line`）」「実施した検証と未検証の境界」「推奨する閲覧順」を含めます。最終回答で `walkthrough.md` のパスを案内し、ユーザー判断が必要な事項を簡潔に伝えます。
