@@ -130,6 +130,8 @@ PIR²、IR、debug、epic、review-prは共通レビューへ入力を渡し、�
 | Haiku | 所在の探索、横断検索、ログの絞り込み | `dotfiles:claude`「探索」 | Claude Code |
 | Helium | Codex枠とClaudeの両枠が尽きた後、または明示指定時の実装 | 共有 `agy` Skill の「範囲を決めた実装」（`high` / 難所は `xhigh`、`auto`） | Google「Gemini Models」 |
 
+`/swarm` 起動時はAntigravity専用Skillの `dotfiles:gemini-swarm`（[.gemini/config/plugins/dotfiles/skills/gemini-swarm/SKILL.md](.gemini/config/plugins/dotfiles/skills/gemini-swarm/SKILL.md)）に従い、Geminiモデルのみで完結します。
+
 実装の担当選択・切り替え・引き継ぎは[既定の実装担当](.agents/skills/delegation/references/implementation-delegation.md#既定の実装担当)、レビュー・相談・熟考・探索のフォールバックとユーザーが明示したモデルの優先は[Antigravityの規則](.gemini/config/plugins/dotfiles/rules/AGENTS.md)に従います。
 
 ### runtime固有の例外

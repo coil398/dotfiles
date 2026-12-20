@@ -90,7 +90,7 @@ fi
 
 # --- E2. Antigravity-only plugins ---
 AGY_PLUGIN="${DOT_DIR}/.gemini/config/plugins/dotfiles"
-for agy_skill in codex claude; do
+for agy_skill in codex claude gemini-swarm; do
   if [ -f "${AGY_PLUGIN}/plugin.json" ] && [ -f "${AGY_PLUGIN}/skills/${agy_skill}/SKILL.md" ]; then
     ok "${agy_skill} plugin skill present"
   else

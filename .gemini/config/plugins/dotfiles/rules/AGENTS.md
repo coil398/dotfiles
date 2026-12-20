@@ -26,4 +26,4 @@
 
 Solが同じ問題で2回失敗したら、同じ依頼を繰り返さず、親が失敗内容と原因の見立てを整理してAstraに `dotfiles:codex` の `architecture`（読み取りのみ）で相談します。Codex枠が尽きたらClaudeの両枠のどちらかが残っていればOpus、Claudeの両枠も尽きたらCarbon（`consult`）を使います。実装は引き継がせず、相談結果をもとに親が計画を直します。
 
-runnerの起動・待機・受領は `~/.gemini/config/plugins/dotfiles/runner-launch.md` に従います。custom agent（`--agent`、`.agents/agents/*.md`、ACPの `_meta.antigravity.systemPrompt`）を使わず、`swarm` と `agy -p` によるagyの入れ子起動も使いません。終了を待つ通常コマンドを `run_command` でバックグラウンド化する場合（`IsDaemon: false`）は、`NotificationTimeoutSeconds` を必ず設定し、通知時点で進捗のない通常コマンドは打ち切るか代替手段へ切り替えて無期限待機を防ぎます。
+runnerの起動・待機・受領は `~/.gemini/config/plugins/dotfiles/runner-launch.md` に従います。custom agent（`--agent`、`.agents/agents/*.md`、ACPの `_meta.antigravity.systemPrompt`）と `agy -p` によるagyの入れ子起動は使いません。通常運用では `swarm` を使わず、ユーザーが `/swarm` を起動したとき、または `dotfiles:gemini-swarm` を明示したときは `dotfiles:gemini-swarm`（`~/.gemini/config/plugins/dotfiles/skills/gemini-swarm/SKILL.md`）の手順に従い Gemini モデルのみで完結させます。終了を待つ通常コマンドを `run_command` でバックグラウンド化する場合（`IsDaemon: false`）は、`NotificationTimeoutSeconds` を必ず設定し、通知時点で進捗のない通常コマンドは打ち切るか代替手段へ切り替えて無期限待機を防ぎます。
