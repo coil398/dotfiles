@@ -20,7 +20,7 @@ Luna への 1 job は 1 段（1 commit 相当の変更とその確認）に絞�
 
 | 親runtime | 既定 | 切り替え先 |
 |---|---|---|
-| Claude Code | 共有 `/codex` runner の `gpt-6-luna`（effort は共有 Codex の worker の目安で選ぶ） | `--claude` で Sonnet（`general-purpose` に `model: "sonnet"` を指定） |
+| Claude Code | 共有 `/codex` runner の `gpt-6-luna`（effort は共有 Codex の worker の目安で選ぶ） | Codex枠が尽きたとき、または `--claude` の指定で Sonnet（`general-purpose` に `model: "sonnet"` を指定）。Codex枠とClaudeの両枠が尽きたとき、または `--agy` の指定で共有`agy` SkillのHelium high / auto（難所はxhigh） |
 | Codex | dotfiles の Codex native collaboration 設定にある既定 | — |
 | Antigravity | 下表からLuna・Sonnet・Solを選ぶ | Codex枠が尽きたら`dotfiles:claude`の実装（Lunaの作業はSonnet、Solの作業はOpus）。Claudeの両枠が尽きたらSonnetの作業はSol。Codex枠とClaudeの両枠が尽きたら共有`agy` SkillでHelium high / auto（Sol相当の難所はxhigh） |
 | その他 | 各runtimeの既存primitive | — |
@@ -43,11 +43,11 @@ Antigravityでユーザーが特定の実装モデルを明示した場合は、
 
 引き継ぎは、runnerが `wait_status=completed` かつ `done.created=true` で終了し、`EXIT` とDONE markerの値が一致したjob（`EXIT=0`、またはturnが正常終了しなかったjob: Codexのturn failed、agyの `EXIT=3`）の後に、親が実差分とレビュー・テストから実装能力の不足と判断した場合に限る。新しいRUN_IDで先行diffと失敗内容を渡す。invocation error、`worker_start_failed`（EXIT=125・DONEなし）、timeout、supervisor異常終了、wait error、環境・CLI・認証・入力の失敗、およびagyの `permission_rejected` 警告（trusted workspaceでない等の環境要因）では引き継がない。
 
-CodexやClaude Codeの使用量枯渇による切り替えは能力不足の引き継ぎとは別に扱う。Codex runnerまたはClaude Code ACP providerのjobが失敗し、runner要約の `run.failure`・`final_response.body`・`STDERR_FILE` などの実出力から使用量上限への到達を確認したとき（固定のエラー文字列には依存しない）、または各CLIの使用量確認で上限到達を確認したときに切り替える。事前の利用枠確認とClaude Codeなどの上限リセット時刻の記録には `~/.agents/skills/delegation/scripts/quota-status.py` の `check` と `record-exhausted` を使う。
+CodexやClaude Codeの使用量枯渇による切り替えは能力不足の引き継ぎとは別に扱う。Codex runnerまたはClaude Code ACP providerのjobが失敗し、runner要約の `run.failure`・`final_response.body`・`STDERR_FILE` などの実出力から使用量上限への到達を確認したとき（固定のエラー文字列には依存しない）、または各CLIの使用量確認で上限到達を確認したときに切り替える。`agy models` にClaudeのモデルが無い環境では、GoogleのClaude枠を尽きたものとして扱う。事前の利用枠確認とClaude Codeなどの上限リセット時刻の記録には `~/.agents/skills/delegation/scripts/quota-status.py` の `check` と `record-exhausted` を使う。
 
 ## 経路の選択
 
-- 実装・修正は最上位の親が直接行わず、書き込み担当へ委譲する。全体文脈と密結合した変更は1人の担当へまとめる。
+- 「既定の実装担当」が親自身の実装と定める修正を除き、実装・修正は書き込み担当へ委譲する。全体文脈と密結合した変更は1人の担当へまとめる。
 - 委譲できる担当・経路が無い場合、または担当が書けないファイルの場合は、親が直接実装してよい。blocker として止めず、直接実装した範囲と理由を報告に書く。
 - 通常の実装・実験は「既定の実装担当」の経路で渡す。
 - 原因推論、状態所有権、競合、性能、厳しい整合性など難しい作業は、利用可能な高推論担当へ最初から渡せる。

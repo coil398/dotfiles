@@ -89,7 +89,7 @@
 
 Claude 系配分は、ユーザーまたは親が Claude を指名した場合と、Claude Code 側の Claude の利用枠を使わずに Claude の担当が必要な場合に選びます。
 
-使えるmodel idは`agy models`で確認します。
+使えるmodel idは`agy models`で確認します。一覧はアカウントによって異なります。一覧に`gemini-4-carbon-*`が無い環境では、`consult`に`gemini-4-hydrogen-high`、`consult_light`に`gemini-4-hydrogen-medium`を使います。一覧にClaudeのモデルが無い環境では、Claude系配分を使いません。
 
 ## 入力・返却の受け渡し
 

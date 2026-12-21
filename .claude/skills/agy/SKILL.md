@@ -1,6 +1,6 @@
 ---
 name: agy
-description: agy（Antigravity CLI）へACP経由で相談・思考、または範囲を決めた実装を委譲する。agy・Gemini Carbon/Heliumを指名した依頼で使う。Codexへの委譲は codex、Devin等その他のCLIは agent-cli、指名のない熟考は deepthink を使う。
+description: agy（Antigravity CLI）へACP経由で相談・思考、またはCodex枠とClaudeの両枠が尽きた後の実装を委譲する。agyやGeminiのモデルを指名した依頼でも使う。Codexへの委譲は codex、指名のない熟考は deepthink を使う。
 argument-hint: "[相談内容 / 実装タスク]"
 ---
 

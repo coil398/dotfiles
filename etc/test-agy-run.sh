@@ -6,6 +6,7 @@ set -euo pipefail
 DOT_DIR="$(cd -P "$(dirname "$0")/.." && pwd)"
 RUNNER="${DOT_DIR}/.agents/skills/agy/scripts/agy-run.py"
 TEST_ROOT="$(mktemp -d "${TMPDIR:-/tmp}/agy-run-test.XXXXXX")"
+TEST_ROOT="$(cd -P "$TEST_ROOT" && pwd)"
 trap 'rm -rf "$TEST_ROOT"' EXIT
 
 timeout 300 python3 - "$RUNNER" "$TEST_ROOT" <<'PY'

@@ -109,7 +109,7 @@ active の内容が重複する、古くなる、またはキャンペーンが�
 - explicit-non-goals — 対象外の明示で判断範囲を固定
 ```
 
-### atomic note（200〜400語上限）
+### atomic note（1つの判断と、その根拠・適用範囲だけを書く）
 
 ```markdown
 ---
