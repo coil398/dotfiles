@@ -11,7 +11,7 @@ Antigravity 組み込みの `swarm` ツールを明示的に使い、Gemini モ�
 
 ## 役割とモデル
 
-`swarm{action: "add"}` ではモデルを明示して固定します。必要に応じて起動前に `swarm{action: "models"}` で環境の利用可能なモデル表記を確認します。親の会話が Gemini Neon でない場合は、その旨をユーザーに伝えてから進めます。
+`swarm{action: "add"}` ではモデルを明示して固定します。必要に応じて起動前に `swarm{action: "models"}` で環境の利用可能なモデル表記を確認します。一覧に Gemini Carbon が無い環境では、Consultant と Verifier に同じ推論量の Gemini Hydrogen を使い、代替したことを最終報告に書きます。親の会話が Gemini Neon でない場合は、その旨をユーザーに伝えてから進めます。
 
 | 役割 | モデル | Workspace | 担当 |
 |---|---|---|---|

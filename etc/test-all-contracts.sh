@@ -100,7 +100,15 @@ echo
 echo "=================================================================="
 echo ">>> jev-hooks unit tests"
 echo "=================================================================="
-if python3 -m unittest discover -s "${SCRIPT_DIR}/../jev-hooks/src/jev_hooks/tests" -t "${SCRIPT_DIR}/../jev-hooks/src" -q; then
+# jev-hooks requires Python 3.11+ (tomllib); macOS /usr/bin/python3 can be older.
+jev_python="python3"
+while IFS= read -r candidate; do
+  if "$candidate" -c 'import tomllib' 2>/dev/null; then
+    jev_python="$candidate"
+    break
+  fi
+done < <(type -aP python3)
+if "$jev_python" -m unittest discover -s "${SCRIPT_DIR}/../jev-hooks/src/jev_hooks/tests" -t "${SCRIPT_DIR}/../jev-hooks/src" -q; then
   jev_status="PASS"
 else
   jev_status="FAIL"
