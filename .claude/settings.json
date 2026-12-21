@@ -305,7 +305,7 @@
       "~/.local/state/ai-workflow"
     ]
   },
-  "model": "claude-opus-5-5",
+  "model": "claude-opus-5-6",
   "skillOverrides": {
     "ai-design-system": "off",
     "chat": "off",
