@@ -15,7 +15,7 @@ description: "Google の Claude 枠を先に使い、枯渇時は Claude Code �
 
 Google枠にない `fable` と `haiku` は常に `--provider claude` で起動します。`opus` / `sonnet` の起動前に `AGY_CLI_DISABLE_AUTO_UPDATE=1 agy -p "/usage" --output-format json` を実行し、`command.data.groups[]` から `name` が `Claude and GPT models` のgroupを見つけ、その `3p-weekly` と `3p-5h` の `remaining_fraction` を確認します。このprint modeのslash commandは使用量を読み取るだけで、modelを呼びません。
 
-- 両方が0より大きい場合はGoogle枠を使います。共有agy runnerを `--provider agy` で起動し、用途別カタログの `opus` / `sonnet` とeffortを `claude-opus-5-5-<effort>` / `claude-sonnet-5-5-<effort>` に読み替えます。effortは `low`、`medium`、`high` から選び、`xhigh` / `max` は `high` にします。effortはmodel IDに含め、`--effort` は付けません。
+- 両方が0より大きい場合はGoogle枠を使います。共有agy runnerを `--provider agy` で起動し、用途別カタログの `opus` / `sonnet` とeffortを `claude-opus-5-6-<effort>` / `claude-sonnet-5-6-<effort>` に読み替えます。effortは `low`、`medium`、`high` から選び、`xhigh` / `max` は `high` にします。effortはmodel IDに含め、`--effort` は付けません。
 - どちらかの残量が0なら `--provider claude` で起動します。
 - Google枠のjobが使用量の枯渇で終了した場合は、同じPROMPT、新しい `RUN_ID`、新しい `SESSION_FILE`（または指定なし）で `--provider claude` を起動します。枯渇判定に固定のエラー文字列を使いません。runnerはproviderを自動で切り替えません。
 - Google枠の実装（`--provider agy --mode auto`）では対象 `CWD` がagyのtrusted workspaceであることを確認します。`permission_rejected` が出た場合はtrusted workspaceへの追加を利用者に確認します。

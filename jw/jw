@@ -11,7 +11,7 @@ usage() {
   -m, --mode MODE      rewrite（既定）/ proofread / shorten
   -n, --chars N        shorten の目標文字数（空白・改行を除く）。省略すると元の約半分
       --model NAME     直す係のモデル（既定は JW_MODEL か gemini-4-argon-medium）
-      --check-model N  確かめる係のモデル（既定は JW_CHECK_MODEL か claude-sonnet-5-5-medium）
+      --check-model N  確かめる係のモデル（既定は JW_CHECK_MODEL か claude-sonnet-5-6-medium）
       --no-check       確かめる段階を外す
       --check-only     直さずに、ORIGINAL と FIXED（どちらもファイル）を比べる段階だけを動かす
   FILE                 直す文のファイル。省略か - なら標準入力から読む
@@ -33,7 +33,7 @@ USAGE
 
 mode=rewrite
 model="${JW_MODEL:-gemini-4-argon-medium}"
-check_model="${JW_CHECK_MODEL:-claude-sonnet-5-5-medium}"
+check_model="${JW_CHECK_MODEL:-claude-sonnet-5-6-medium}"
 check=1
 check_only=0
 file=-

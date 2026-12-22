@@ -83,9 +83,9 @@
 | `consult_light` | `gemini-4-carbon-medium` | `plan` | 根拠の範囲が狭い軽い相談、探索フォールバック |
 | `implement` | `gemini-helium-high` | `auto` | Codex枠とClaudeの両枠が両方尽きた後（または明示指定時）の実装、修正を含むdebug、テスト・動作検証 |
 | `implement_hard` | `gemini-helium-xhigh` | `auto` | 同じ実装経路での難所や高リスクの実装（引継ぎ条件は[implementation-delegation SSOT](../../delegation/references/implementation-delegation.md#既定の実装担当)） |
-| `consult_opus` | `claude-opus-5-5-high` | `plan` | Claude Opus で相談・独立レビュー・第二意見を得たい場合、または Gemini と別系統の意見が要る場合 |
-| `implement_sonnet` | `claude-sonnet-5-5-high` | `auto` | Claude Sonnet で範囲を決めた実装をさせたい場合 |
-| `implement_opus` | `claude-opus-5-5-high` | `auto` | Claude Opus で難所の実装をさせたい場合 |
+| `consult_opus` | `claude-opus-5-6-high` | `plan` | Claude Opus で相談・独立レビュー・第二意見を得たい場合、または Gemini と別系統の意見が要る場合 |
+| `implement_sonnet` | `claude-sonnet-5-6-high` | `auto` | Claude Sonnet で範囲を決めた実装をさせたい場合 |
+| `implement_opus` | `claude-opus-5-6-high` | `auto` | Claude Opus で難所の実装をさせたい場合 |
 
 Claude 系配分は、ユーザーまたは親が Claude を指名した場合と、Claude Code 側の Claude の利用枠を使わずに Claude の担当が必要な場合に選びます。
 

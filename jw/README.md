@@ -57,7 +57,7 @@ ln -sfn ~/.local/share/jw/dotfiles/jw/jw ~/.local/bin/jw
 変化の一覧は標準エラーに出します。`jw draft.md > fixed.md` のように標準出力をそのままファイルや次のコマンドに渡しても、一覧が本文に混ざらないためです。一覧は端末に表示されるので、人が読んで判断できます。スクリプトからは終了コード 3 で見分けます。一覧の例：
 
 ```
------ jw 確認: 中身の変化 2件（claude-sonnet-5-5-medium） -----
+----- jw 確認: 中身の変化 2件（claude-sonnet-5-6-medium） -----
 - [数字] 元: 843億円 → 後: 834億円
     第2四半期の売上高の数字が入れ替わっている。
 - [出どころ] 元: …要因であると説明しました → 後: …要因です
@@ -71,9 +71,9 @@ ln -sfn ~/.local/share/jw/dotfiles/jw/jw ~/.local/bin/jw
 | 段階 | 既定 | 変え方 |
 |---|---|---|
 | 直す | `gemini-4-argon-medium` | `--model` か `JW_MODEL` |
-| 確かめる | `claude-sonnet-5-5-medium` | `--check-model` か `JW_CHECK_MODEL` |
+| 確かめる | `claude-sonnet-5-6-medium` | `--check-model` か `JW_CHECK_MODEL` |
 
-名前は `agy models` に出るものを使います（例：`gemini-4-argon-low`、`gemini-4-argon-medium`、`gemini-4-argon-high`、`gemini-3.8-flash-medium`、`claude-sonnet-5-5-medium`）。
+名前は `agy models` に出るものを使います（例：`gemini-4-argon-low`、`gemini-4-argon-medium`、`gemini-4-argon-high`、`gemini-3.8-flash-medium`、`claude-sonnet-5-6-medium`）。
 
 直す係を `gemini-4-argon-medium` にした理由：
 - 3つの文（硬い段落、くだけたメモ、数字と名前の入った文）を書き比べたとき、数字と固有名詞を保ち、1回5〜8秒で返った。
@@ -82,7 +82,7 @@ ln -sfn ~/.local/share/jw/dotfiles/jw/jw ~/.local/bin/jw
 
 argon には原文にない「なお、」を足す癖があったので、`rules.md` に「原文にない接続詞を足さない」を入れています。
 
-確かめる係は、直す係と別系統のモデルにしています。同じ系統だと同じ見落としをしやすいと考えたためです（この理由は推測で、比べて確かめてはいません）。わざと数字・固有名詞・発言者・確かさを変えた文で試し、変えた箇所はすべて見つかりました。
+確かめる係は、直す係と別系統のモデルにしています。同じ系統だと同じ見落としをしやすいと考えたためです（この理由は推測で、比べて確かめてはいません）。わざと数字・固有名詞・発言者・確かさを変えた文で試し、変えた箇所はすべて見つかりました。この確認は `claude-sonnet-5-5-medium` で行いました。
 
 ## かかる時間（目安）
 
