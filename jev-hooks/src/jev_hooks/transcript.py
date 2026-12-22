@@ -51,6 +51,7 @@ _RECOVERY_CHUNK_BYTES = 64_000
 _RECOVERY_MAX_LINE_BYTES = 32_000
 _RECOVERY_MAX_COMPACTED_LINE_BYTES = 512_000
 _RECOVERY_MAX_CURRENT_RECORDS = 64
+_USER_ROLE_IN_PREFIX = re.compile(rb'"role"\s*:\s*"user"\s*(?:,|\})')
 _COMPACTED_TYPE_IN_PREFIX = re.compile(rb'"type"\s*:\s*"compacted"\s*(?:,|\})')
 
 
@@ -226,7 +227,8 @@ def _recoverable_line(raw: bytes, max_line_bytes: int, max_compacted_line_bytes:
         return True
     return (
         len(raw) <= max_compacted_line_bytes
-        and _COMPACTED_TYPE_IN_PREFIX.search(raw[:512]) is not None
+        and (_COMPACTED_TYPE_IN_PREFIX.search(raw[:512]) is not None
+             or (_USER_ROLE_IN_PREFIX.search(raw[:512]) is not None and b'"input_image"' in raw))
     )
 
 

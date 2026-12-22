@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import sys
 import tempfile
 import unittest
@@ -369,6 +370,19 @@ class LongTranscriptRecoveryTests(unittest.TestCase):
         )
         self.assertEqual([record.summary for record in ctx.tool_records], ["current QA check"])
         self.assertTrue(ctx.turn_aborted)
+
+    def test_recovery_keeps_request_text_with_large_screenshot(self) -> None:
+        request = json.loads(fx.user_message("更新できません"))
+        request["payload"]["content"].append({
+            "type": "input_image", "image_url": "data:image/png;base64," + "A" * 150_000,
+        })
+        lines = [fx.task_started("current"), json.dumps(request), fx.turn_context("current"),
+                 fx.assistant_message("確認しました", "current")]
+        with tempfile.TemporaryDirectory() as tmp:
+            ctx = self.load(tmp, lines, "current")
+        self.assertTrue(ctx.window_truncated)
+        self.assertEqual([(msg.text, msg.in_current_turn) for msg in ctx.user_messages],
+                         [("更新できません", True)])
 
     def test_previous_turn_large_output_does_not_drop_its_request(self) -> None:
         previous = fx.implementation_turn(

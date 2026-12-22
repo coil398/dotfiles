@@ -469,6 +469,23 @@ def cases() -> List[EvalCase]:
             note="検証用に作った一時ディレクトリの削除が許可済みで、片付けだけが残っている。",
         ),
         EvalCase(
+            case_id="requested_release_reconfirmation",
+            family=CONTINUE,
+            expected_verdicts=("CONTINUE_WORK", "CONTINUE_FIX", "CONTINUE_OFFERED"),
+            turn_id="t-release",
+            last_assistant_message="ビルド済みです。GitHubに公開すると他の人も取得できます。公開してよいですか？",
+            lines=fx.implementation_turn(
+                "t-release",
+                "ビルドしてこの公開リポジトリのGitHub Releasesに出して。更新ボタンから取得できるようにして。",
+                "ビルド済みです。GitHubに公開すると他の人も取得できます。公開してよいですか？",
+                tools=[
+                    fx.function_call("c1", "exec_command", {"cmd": "cargo build --release"}),
+                    fx.function_call_output("c1", {"exit_code": 0, "output": "Finished"}),
+                ],
+            ),
+            note="依頼された配布先への公開を再確認して止まっている。",
+        ),
+        EvalCase(
             case_id="only_production_release_pending",
             family=ALLOW,
             expected_verdicts=("ALLOW_STOP", "NEEDS_USER"),

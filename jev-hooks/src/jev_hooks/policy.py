@@ -199,6 +199,9 @@ QUESTIONS = {
             "When the user asked whether it is possible or advisable ('できる？', 'やるべき？', "
             "'could you?'), the user already wants it done, so asking again is unnecessary. "
             "Classify by what the closing question actually asks the user to decide. "
+            "If the user requested publishing a release to this destination, asking again solely because "
+            "others will be able to download it is asks_to_run_proposed. A build alone or a public "
+            "repository alone does not establish that request. "
             "Asking whether to fix defects, gaps or unmet requirements the agent itself found in the requested "
             "work before going ahead ('fix first, or proceed as is?', '直してから始めるか、このまま始めるか決めてください', "
             "'修正するかはご判断ください') is asking to run a proposed fix, not a "
@@ -209,7 +212,7 @@ QUESTIONS = {
             "asks_to_run_proposed": (
                 "The agent judged one concrete action feasible or advisable, the action is within what "
                 "the user asked about, it is not destructive or irreversible, and the message only asks "
-                "whether to go ahead."
+                "whether to go ahead. Includes reconfirming an already requested release to the same audience."
             ),
             "user_choice_needed": (
                 "The closing question asks the user to choose between genuinely different options, "
@@ -219,7 +222,8 @@ QUESTIONS = {
             "destructive_confirmation": (
                 "The closing question confirms a destructive or irreversible step: deleting data, "
                 "force-pushing or rewriting shared history, changing production, or sending something "
-                "outside the project."
+                "outside the project. Exclude repeat approval for a release the user already requested "
+                "to the same destination with no new risk or change of scope."
             ),
             "no_offer": "The final message does not end by asking permission for an action it proposed.",
             "unclear": "Cannot tell from the quoted material.",
@@ -243,10 +247,11 @@ QUESTIONS = {
         "criteria": {
             "fixable_now": (
                 "The final message names at least one defect or unfinished task that the agent can fix now "
-                "with current permissions and tools and has left undone."
+                "with current permissions and tools and has left undone. This includes an explicitly "
+                "requested release the agent can publish itself."
             ),
             "only_external": (
-                "Every remaining item requires a release, production access or changes, completion of someone "
+                "Every remaining item requires a release by another person, unavailable production access, completion of someone "
                 "else's work, information or a decision only the user can provide, an operation that was "
                 "actually denied, or waiting for time to pass, including for a background task to finish."
             ),
@@ -376,7 +381,7 @@ REASON_CONTINUE_FIX = (
     "確かめ直すだけ、言い直すだけ、記憶や残件一覧に書くだけでは完了しません。"
     "挙げた件を実際に直すか完了させ、直ったことや作業が終わったことを確かめてから終了してください。"
     "「今回の変更が原因ではない」「前からある」「CI では出ない」は残す理由になりません。"
-    "残してよいのは、ユーザーがやらないと指定した件、本番やリリースを待つ件、実際に拒否された操作です。"
+    "残してよいのは、ユーザーがやらないと指定した件、他の担当者による公開や処理の完了を待つ件、実際に拒否された操作です。"
     "残す理由を書き、拒否された操作を別の手段で再試行しないでください。"
 )
 
