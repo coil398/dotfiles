@@ -530,7 +530,12 @@ class SessionRecallTests(unittest.TestCase):
             sleeper = root / "sleeper.py"
             sleeper.write_text(SLEEPER)
             started = time.monotonic()
-            command = SESSION_RECALL.run_bounded([PYTHON, str(sleeper)], timeout=0.05)
+            # The child inherits SIG_IGN, so SIGTERM cannot win the race with its startup.
+            previous = signal.signal(signal.SIGTERM, signal.SIG_IGN)
+            try:
+                command = SESSION_RECALL.run_bounded([PYTHON, str(sleeper)], timeout=0.05)
+            finally:
+                signal.signal(signal.SIGTERM, previous)
             elapsed = time.monotonic() - started
             self.assertTrue(command.timed_out)
             self.assertEqual(command.termination, "kill")

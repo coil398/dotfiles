@@ -423,7 +423,7 @@ elif timing == "before_pid":
 raise SystemExit(module.main())
 ''', encoding="utf-8")
             command = [sys.executable, str(harness), str(HELPER), signal_timing,
-                       str(signum), str(self.child_pid), *command[2:]]
+                       str(int(signum)), str(self.child_pid), *command[2:]]
         if detached:
             command.insert(0, "nohup")
         process = subprocess.Popen(command, env=env, stdout=subprocess.PIPE,
