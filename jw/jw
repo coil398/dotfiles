@@ -134,7 +134,7 @@ run_agy() { # agent model prompt [json-schema]
   [ $# -ge 4 ] && extra=(--json-schema "$4")
   (cd -- "$ws" && "$agy_bin" -p "$3" --agent "$1" --model "$2" \
     --settings "$settings" --disable-slash-commands \
-    --output-format json --print-timeout 5m "${extra[@]}")
+    --output-format json --print-timeout 5m ${extra[@]+"${extra[@]}"})
 }
 
 if [ "$check_only" = 0 ]; then
