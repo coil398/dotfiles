@@ -100,15 +100,15 @@ echo
 echo "=================================================================="
 echo ">>> jev-hooks unit tests"
 echo "=================================================================="
-# jev-hooks requires Python 3.11+ (tomllib); macOS /usr/bin/python3 can be older.
-jev_python="python3"
+# jev-hooks and the Codex config tests require Python 3.11+ (tomllib); macOS /usr/bin/python3 can be older.
+toml_python="python3"
 while IFS= read -r candidate; do
   if "$candidate" -c 'import tomllib' 2>/dev/null; then
-    jev_python="$candidate"
+    toml_python="$candidate"
     break
   fi
 done < <(type -aP python3)
-if "$jev_python" -m unittest discover -s "${SCRIPT_DIR}/../jev-hooks/src/jev_hooks/tests" -t "${SCRIPT_DIR}/../jev-hooks/src" -q; then
+if "$toml_python" -m unittest discover -s "${SCRIPT_DIR}/../jev-hooks/src/jev_hooks/tests" -t "${SCRIPT_DIR}/../jev-hooks/src" -q; then
   jev_status="PASS"
 else
   jev_status="FAIL"
@@ -148,9 +148,9 @@ if [ "$FULL" = "1" ]; then
   run_full_target "test-init.sh (private fixture)" bash "${SCRIPT_DIR}/test-init.sh"
   run_full_target "test-sync-pstack.sh (private fixture)" bash "${SCRIPT_DIR}/test-sync-pstack.sh"
   run_full_target "test-sync-pstack-runtimes.sh (fake CLI fixture)" bash "${SCRIPT_DIR}/test-sync-pstack-runtimes.sh"
-  run_full_target "test-codex-config.sh (private fixture)" bash "${SCRIPT_DIR}/test-codex-config.sh"
+  run_full_target "test-codex-config.sh (private fixture)" env TOML_PYTHON="$toml_python" bash "${SCRIPT_DIR}/test-codex-config.sh"
   run_full_target "test-codex-app-run.sh (fake app-server and blocking runner)" bash "${SCRIPT_DIR}/test-codex-app-run.sh"
-  run_full_target "test-codex-native-sync-hook.py (private fixture)" env PYTHONDONTWRITEBYTECODE=1 python3 "${SCRIPT_DIR}/test-codex-native-sync-hook.py"
+  run_full_target "test-codex-native-sync-hook.py (private fixture)" env PYTHONDONTWRITEBYTECODE=1 "$toml_python" "${SCRIPT_DIR}/test-codex-native-sync-hook.py"
   run_full_target "test-sync-hooks.sh (private fixture)" bash "${SCRIPT_DIR}/test-sync-hooks.sh"
   run_full_target "test-foreign-ssot-guard.sh (private fixture)" bash "${SCRIPT_DIR}/test-foreign-ssot-guard.sh"
   run_full_target "test-audit-skill-agent-layout.py (private fixture)" env PYTHONDONTWRITEBYTECODE=1 python3 "${SCRIPT_DIR}/test-audit-skill-agent-layout.py"

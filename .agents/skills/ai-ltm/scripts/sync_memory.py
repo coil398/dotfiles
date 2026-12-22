@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Safely synchronize a Git-tracked SQLite memory database."""
 
+from __future__ import annotations
+
 import argparse
 import contextlib
 import os

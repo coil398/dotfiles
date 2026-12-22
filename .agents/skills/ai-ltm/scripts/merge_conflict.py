@@ -11,6 +11,8 @@ Usage:
   python3 merge_conflict.py import --db ~/ai-ltm-data/memory.db --input /tmp/ltm_local.json
 """
 
+from __future__ import annotations
+
 import argparse
 import json
 import os

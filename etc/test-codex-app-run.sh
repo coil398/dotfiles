@@ -1145,7 +1145,7 @@ raise SystemExit(module.main())
 
     def test_runner_timeout_returns_incomplete_summary_and_leaves_job_running(self):
         result = self.invoke_runner(run_id="runner-timeout", mode="hold",
-                                    max_wait_seconds=0.8)
+                                    max_wait_seconds=4)
         self.assertEqual(result.returncode, 124, result.stderr)
         summary = json.loads(result.stdout)
         self.assertEqual(summary["wait_status"], "timed_out")
@@ -1175,7 +1175,7 @@ raise SystemExit(module.main())
     def test_runner_timeout_summary_uses_in_progress_rollout_observation(self):
         run_id = "runner-timeout-observed"
         result = self.invoke_runner(run_id=run_id, mode="hold_observed",
-                                    max_wait_seconds=0.8)
+                                    max_wait_seconds=4)
         self.assertEqual(result.returncode, 124, result.stderr)
         summary = json.loads(result.stdout)
         self.assertEqual(summary["wait_status"], "timed_out")

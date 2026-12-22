@@ -296,7 +296,7 @@ fi
 rmdir "$CONFIG"
 cp "$TEST_ROOT/config.second.toml" "$CONFIG"
 
-python3 - "$FIXTURE/.codex/generated/config.toml" "$FIXTURE" "$HOME_FIXTURE" <<'PY'
+"${TOML_PYTHON:-python3}" - "$FIXTURE/.codex/generated/config.toml" "$FIXTURE" "$HOME_FIXTURE" <<'PY'
 import sys
 import tomllib
 from pathlib import Path
