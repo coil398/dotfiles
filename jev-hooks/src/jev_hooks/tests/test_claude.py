@@ -12,9 +12,10 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-from jev_hooks import claude_hook, guards, logbook, runtime, transcript as tr  # noqa: E402
+from jev_hooks import claude_hook, guards, logbook, policy, runtime, transcript as tr  # noqa: E402
 from jev_hooks.config import Config  # noqa: E402
 from jev_hooks.tests.test_guards import evaluated  # noqa: E402
+from jev_hooks.tests.test_policy import ans  # noqa: E402
 from jev_hooks.tests.test_state_and_limits import Harness  # noqa: E402
 
 
@@ -221,13 +222,20 @@ class ClaudeStopAdapterTests(unittest.TestCase):
         # A new prompt id with stop_hook_active=false is a new user turn.
         self.assertEqual(self.run_hook(self.payload(prompt_id="p3", last_assistant_message="New."))["decision"], "block")
 
-    def test_background_tasks_allow_stop_without_evaluation(self) -> None:
+    def test_background_tasks_allow_waiting_with_work_remaining(self) -> None:
+        self.h.jev.answers["offered_action"] = ans("no_offer", 0.9, "offered_action")
         body = self.run_hook(self.payload(background_tasks=[{"id": "t", "type": "subagent", "status": "running"}]))
         self.assertEqual(body, {})
-        self.assertEqual(self.h.jev.calls, 0)
         record, = logbook.tail(self.h.cfg.state_path(), 1)
-        self.assertEqual((record["reason_code"], record["session_id"], record["turn_id"]), ("BACKGROUND_TASKS_PENDING", "s", "p2"))
-        self.assertTrue(record["ts"])
+        self.assertEqual((record["verdict"], record["reason_code"]), (policy.ALLOW_STOP, "BACKGROUND_TASKS_PENDING"))
+
+    def test_background_tasks_still_block_needless_permission_question(self) -> None:
+        tasks = [{"id": "t", "type": "subagent", "status": "running"}]
+        for choice, confidence, blocks in (("asks_to_run_proposed", 0.9, True), ("asks_to_run_proposed", 0.3, False),
+                                           ("user_choice_needed", 0.9, False), ("destructive_confirmation", 0.9, False)):
+            self.h.jev.answers["offered_action"] = ans(choice, confidence, "offered_action")
+            body = self.run_hook(self.payload(background_tasks=tasks, last_assistant_message=f"{choice} {confidence}"))
+            self.assertEqual(body.get("decision") == "block", blocks, (choice, confidence))
 
     def test_cli_routes_claude_stop_to_adapter(self) -> None:
         from jev_hooks import cli

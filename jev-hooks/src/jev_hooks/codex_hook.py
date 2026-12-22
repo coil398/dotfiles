@@ -279,10 +279,13 @@ def _evaluate_locked(
     record["answers"] = {k: v.as_log() for k, v in result.answers.items()}
     record["threshold"] = cfg.confidence_threshold
 
-    decision = policy.combine(
-        result.answers, cfg.confidence_threshold,
-        retry_allowed=state.retry_continuations < policy.MAX_RETRY_CONTINUATIONS,
-    )
+    if payload.get("_background_pending"):
+        decision = policy.combine_background(result.answers, cfg.confidence_threshold)
+    else:
+        decision = policy.combine(
+            result.answers, cfg.confidence_threshold,
+            retry_allowed=state.retry_continuations < policy.MAX_RETRY_CONTINUATIONS,
+        )
     record["verdict"] = decision.verdict
     record["reason_code"] = decision.reason_code
     if decision.detail:

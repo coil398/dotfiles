@@ -62,7 +62,7 @@ stateディレクトリとtask state・JSONLログは、書込時にowner限定�
 
 Claude CodeとCodexのtool/prompt追加context（`hookSpecificOutput.additionalContext`）、Cursorのpost-tool追加context、Grokの観測専用出力を区別します。Grokのpassiveイベントはstdoutが無視されるため、Stop再開を実装済みとは扱いません。CursorのpreToolUseは追加contextを安全に渡す契約を確認できないため登録しません。Claude CodeのPreToolUseは`permissionDecision`を出さず、contextはツール結果の横に届きます。
 
-Claude CodeのStopは入力の`prompt_id`を依頼単位として継続回数を数え、ない場合はtranscriptの最後の実ユーザー発話で決めます。Projectsのスレッドでは、wakeの人のメッセージと指示役のrelay（ユーザー発言の引用とnote）を依頼として読み、最後の本文より後に返信ツール（`*__post_message`・`*__send_message`）で送った本文を最後の返答として判定します。画像などで末尾の読込範囲に依頼が入らない場合は、transcriptを末尾から遡って直近の依頼を補います。`background_tasks`が実行中のStopはバックグラウンド待ちとして評価せず終了を許可します。transcriptではisMeta行（Stop hook feedbackを含む）、通知・peer由来の行、main transcript内のsidechain行を依頼として数えません。
+Claude CodeのStopは入力の`prompt_id`を依頼単位として継続回数を数え、ない場合はtranscriptの最後の実ユーザー発話で決めます。Projectsのスレッドでは、wakeの人のメッセージと指示役のrelay（ユーザー発言の引用とnote）を依頼として読み、最後の本文より後に返信ツール（`*__post_message`・`*__send_message`）で送った本文を最後の返答として判定します。画像などで末尾の読込範囲に依頼が入らない場合は、transcriptを末尾から遡って直近の依頼を補います。`background_tasks`が実行中のStopはバックグラウンド待ちなので、残作業があっても終了を許可し、不要な確認（`offered_action` が `asks_to_run_proposed`）で終わる返答だけを継続させます。transcriptではisMeta行（Stop hook feedbackを含む）、通知・peer由来の行、main transcript内のsidechain行を依頼として数えません。
 
 Antigravity（`antigravity` / `agy`）のStopはtranscriptの最新ユーザー依頼でターンを識別し、モデルの返答・ツール結果・前回の継続指示以降の実行記録を完了判定に使います。`fullyIdle: false`、エラー、キャンセル、実行上限などでは判定を省略します。継続時の出力は `{"decision":"continue","reason":"..."}`、停止を許可する場合は `{}` です。
 

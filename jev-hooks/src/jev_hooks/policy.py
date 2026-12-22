@@ -554,6 +554,21 @@ def combine(answers: Mapping[str, ChoiceAnswer], threshold: float, *, retry_allo
     return decision
 
 
+def combine_background(answers: Mapping[str, ChoiceAnswer], threshold: float) -> Decision:
+    """Verdict for a stop that waits on background tasks.
+
+    Unfinished work is expected then, so only a needless permission question continues.
+    """
+    offered = answers["offered_action"]
+    if (
+        offered.choice == "asks_to_run_proposed"
+        and offered.confidence >= threshold
+        and answers["request_kind"].choice in ("execute_work", "explain_or_plan_only")
+    ):
+        return Decision(CONTINUE_OFFERED, "OFFERED_ACTION")
+    return Decision(ALLOW_STOP, "BACKGROUND_TASKS_PENDING")
+
+
 def _unfinished_confidence(rw: ChoiceAnswer) -> float:
     """Confidence that something remains, over {unfinished, complete, unclear}."""
     unfinished = rw.probabilities["work_remaining"] + rw.probabilities["verification_remaining"]

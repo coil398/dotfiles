@@ -4,7 +4,7 @@ Claude Code uses the same ``{"decision":"block","reason":...}`` output as
 Codex and reports ``stop_hook_active``. The turn is the documented
 ``prompt_id``; when absent, the latest real user prompt in the transcript
 identifies it. A stop while ``background_tasks`` are in flight is a pause for
-background work, so it is allowed without evaluation.
+background work, so only a needless permission question blocks it.
 """
 
 from __future__ import annotations
@@ -13,7 +13,7 @@ import json
 import sys
 from typing import Any, Dict, Optional
 
-from . import jev_client, logbook, policy
+from . import jev_client, logbook
 from .codex_hook import evaluate
 from .config import Config, load_config
 from .transcript import claude_prompt_id
@@ -50,8 +50,7 @@ def to_codex_payload(payload: Dict[str, Any], cfg: Config) -> Dict[str, Any]:
         "last_assistant_message": payload.get("last_assistant_message"),
     }
     tasks = payload.get("background_tasks")
-    if isinstance(tasks, list) and tasks:
-        mapped["_skip"] = "BACKGROUND_TASKS_PENDING"
+    mapped["_background_pending"] = isinstance(tasks, list) and bool(tasks)
     return mapped
 
 
@@ -59,26 +58,6 @@ def run_hook(stdin: Any, stdout: Any, environ: Optional[Dict[str, str]] = None, 
     cfg = load_config(environ)
     payload = _read_payload(stdin)
     mapped = to_codex_payload(payload, cfg)
-    if mapped.get("_skip"):
-        if cfg.mode != "off":
-            logbook.append(
-                cfg.state_path(),
-                {
-                    "ts": logbook.now_iso(),
-                    "event": "Stop",
-                    "runtime": "claude",
-                    "session_id": mapped["session_id"],
-                    "turn_id": mapped["turn_id"],
-                    "stop_hook_active": mapped["stop_hook_active"],
-                    "verdict": policy.SKIPPED,
-                    "reason_code": mapped["_skip"],
-                    "action": "allow",
-                },
-                cfg.log_max_bytes,
-            )
-        stdout.write("{}")
-        stdout.flush()
-        return 0
     outcome = evaluate(mapped, cfg, environ=environ, ask_fn=ask_fn)
     if cfg.mode != "off":
         logbook.append(cfg.state_path(), outcome.record, cfg.log_max_bytes)
