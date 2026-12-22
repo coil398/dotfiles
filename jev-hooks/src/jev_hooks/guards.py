@@ -160,7 +160,7 @@ def normalize_event(runtime_name: str, event: Any) -> str:
             "postToolUseFailure": "PostToolUseFailure",
             "stop": "Stop",
         }.get(value, "")
-    if runtime_name in {"grok", "claude"}:
+    if runtime_name == "grok":
         return value if value in {"PreToolUse", "PostToolUse", "PostToolUseFailure", "Stop"} else ""
     return value if value in {"PreToolUse", "PostToolUse", "Stop"} else ""
 
@@ -819,7 +819,7 @@ def advise_event(
     environ: Optional[Dict[str, str]] = None,
 ) -> str:
     """Return fixed advisory text for a supported event; never changes tool input or permission."""
-    if runtime_name not in {"claude", "codex", "cursor", "grok", "manual"} or not isinstance(payload, Mapping):
+    if runtime_name not in {"codex", "cursor", "grok", "manual"} or not isinstance(payload, Mapping):
         return ""
     normalized = normalize_event(runtime_name, event)
     if not normalized:

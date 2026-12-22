@@ -14,7 +14,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from jev_hooks import claude_hook, guards, logbook, policy, runtime, transcript as tr  # noqa: E402
 from jev_hooks.config import Config  # noqa: E402
-from jev_hooks.tests.test_guards import evaluated  # noqa: E402
 from jev_hooks.tests.test_policy import ans  # noqa: E402
 from jev_hooks.tests.test_state_and_limits import Harness  # noqa: E402
 
@@ -254,17 +253,10 @@ class ClaudeRuntimeOutputTests(unittest.TestCase):
     def tearDown(self) -> None:
         self.temp.cleanup()
 
-    def test_tool_events_add_context_without_permission_decision(self) -> None:
-        for event in ("PreToolUse", "PostToolUse", "PostToolUseFailure"):
-            with patch("jev_hooks.runtime.guards.advise_event", return_value="Check the tests.") as guard:
-                result = runtime.evaluate_event("claude", {"hook_event_name": event, "tool_name": "Bash"}, self.env)
-            self.assertEqual(result, {"hookSpecificOutput": {"hookEventName": event, "additionalContext": "Check the tests."}})
-            self.assertEqual(guard.call_args.args[:2], ("claude", event))
-
-    def test_stop_and_unknown_events_are_empty(self) -> None:
+    def test_non_permission_events_are_empty(self) -> None:
         with patch("jev_hooks.runtime.guards.advise_event") as guard:
-            self.assertEqual(runtime.evaluate_event("claude", {"hook_event_name": "Stop"}, self.env), {})
-            self.assertEqual(runtime.evaluate_event("claude", {"hook_event_name": "SessionStart"}, self.env), {})
+            for event in ("PreToolUse", "PostToolUse", "PostToolUseFailure", "Stop", "SessionStart"):
+                self.assertEqual(runtime.evaluate_event("claude", {"hook_event_name": event, "tool_name": "Bash"}, self.env), {})
         guard.assert_not_called()
 
 
@@ -278,22 +270,11 @@ class ClaudeGuardTests(unittest.TestCase):
     def tearDown(self) -> None:
         self.temp.cleanup()
 
-    def test_post_tool_use_failure_error_is_stored(self) -> None:
-        payload = {"hook_event_name": "PostToolUseFailure", "session_id": "s", "prompt_id": "p", "tool_name": "Bash",
-                   "tool_input": {"command": "npm test"}, "error": "Exit code 1\nError: missing module"}
-        with patch("jev_hooks.service.record_skip"):
-            self.assertEqual(guards.advise_event("claude", "PostToolUseFailure", payload, cfg=self.cfg, environ=self.env), "")
-        stored = guards._load_failure(self.cfg, "claude", "s")
-        self.assertEqual(stored["tool_name"], "Bash")
-        self.assertIn("Exit code 1", stored["summary"])
-
-    def test_pretool_request_context_reads_claude_transcript_by_prompt_id(self) -> None:
+    def test_request_context_reads_claude_transcript_by_prompt_id(self) -> None:
         path = self.root / "main.jsonl"
         path.write_text("\n".join(main_transcript()) + "\n")
         payload = {"session_id": "s", "prompt_id": "p2", "transcript_path": str(path), "tool_name": "AskUserQuestion", "tool_input": {}}
-        with patch("jev_hooks.service.evaluate", side_effect=lambda policy, state, questions, **kw: evaluated(questions, {})) as call:
-            guards.advise_event("claude", "PreToolUse", payload, cfg=self.cfg, environ=self.env)
-        transcript = call.call_args.args[1]["request_context"]["transcript"]
+        transcript = guards._request_context(payload, self.cfg, "claude")["transcript"]
         self.assertEqual(transcript["recent_user_requests"][-1], "now add tests for the parser")
 
 

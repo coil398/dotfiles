@@ -360,6 +360,7 @@
   "hooks": {
     "SessionStart": [
       {
+        "matcher": "startup",
         "hooks": [
           {
             "type": "command",
@@ -401,15 +402,6 @@
             "command": "python3 ~/.claude/hooks/codex-skill-guard.py"
           }
         ]
-      },
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "bash ~/.claude/lib/jev-hook.sh",
-            "timeout": 10
-          }
-        ]
       }
     ],
     "PostToolUse": [
@@ -438,15 +430,6 @@
           {
             "type": "command",
             "command": "bash ~/.claude/lib/ai-lint-hook.sh"
-          }
-        ]
-      },
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "bash ~/.claude/lib/jev-hook.sh",
-            "timeout": 10
           }
         ]
       }
@@ -483,17 +466,6 @@
       }
     ],
     "Stop": [
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "bash ~/.claude/lib/jev-hook.sh",
-            "timeout": 10
-          }
-        ]
-      }
-    ],
-    "PostToolUseFailure": [
       {
         "hooks": [
           {

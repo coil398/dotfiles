@@ -68,6 +68,8 @@ def evaluate_event(runtime_name: str, payload: Mapping[str, Any], environ: Optio
             if compound_output:
                 return compound_output
             return decide(payload, environ=environ, runtime="claude")
+        if runtime_name == "claude":
+            return {}
         event = guards.normalize_event(runtime_name, raw_event)
         if not event or event == "Stop":
             # The established Stop adapters own their existing behavior.
@@ -82,9 +84,7 @@ def evaluate_event(runtime_name: str, payload: Mapping[str, Any], environ: Optio
         if cfg.mode == "observe" or not context:
             return {}
 
-        if runtime_name in {"codex", "claude"}:
-            # Claude documents additionalContext without a permission decision
-            # for PreToolUse, PostToolUse and PostToolUseFailure.
+        if runtime_name == "codex":
             return _hook_specific_output(event, context)
         if runtime_name == "cursor":
             # Cursor documents additional_context for postToolUse events.
