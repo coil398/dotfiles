@@ -1,17 +1,21 @@
 ---
 name: claude
-description: "Google の Claude 枠を先に使い、枯渇時は Claude Code を ACP 経由で使って熟考、相談、探索、独立レビュー、前提検証・反証、または範囲を決めた実装を委譲する。"
+description: "独立レビューは Claude Code CLI で直接行う。熟考、相談、探索、前提検証・反証、範囲を決めた実装は共有 runner で委譲する。"
 ---
 
 # /claude：Claude Code への相談と実装委譲
 
-`/claude <内容>` は共有agy runnerを通じてClaudeへ相談・探索・実装などを依頼する入口です。親が範囲、最終判断、受入を持ち、担当の自己申告を受入結果へ変換しません。
+`/claude <内容>` はClaudeへ相談・探索・実装などを依頼する入口です。親が範囲、最終判断、受入を持ち、担当の自己申告を受入結果へ変換しません。
 
 ## 用途別カタログ
 
 用途、親が渡す内容、返却内容は[用途別カタログ](references/use-cases.md)を参照します。親は該当する節と必要な専門資料の実体絶対pathをPROMPTに含めます。
 
-## 経路
+## 独立レビュー
+
+[独立レビューの手順](references/use-cases.md#独立レビュー)に従い、Claude Code CLI を直接起動します。Google 枠の照会、共有 agy runner、ACP を経由しません。再レビューも同じ手順です。
+
+## レビュー以外の経路
 
 Google枠にない `fable` と `haiku` は常に `--provider claude` で起動します。`opus` / `sonnet` の起動前に `AGY_CLI_DISABLE_AUTO_UPDATE=1 agy -p "/usage" --output-format json` を実行し、`command.data.groups[]` から `name` が `Claude and GPT models` のgroupを見つけ、その `3p-weekly` と `3p-5h` の `remaining_fraction` を確認します。このprint modeのslash commandは使用量を読み取るだけで、modelを呼びません。
 
@@ -38,7 +42,7 @@ GoogleのClaude枠とClaude Code枠をまとめて事前確認する場合は `~
 
 ## 相談の境界と結果
 
-相談・レビュー・前提検証は対象を編集せず、runnerを `--mode plan` で起動します。結果の返却形式と受入境界は用途別カタログに従います。相談結果は受入判定や実装完了の証拠ではありません。
+相談・前提検証は対象を編集せず、runnerを `--mode plan` で起動します。結果の返却形式と受入境界は用途別カタログに従います。相談結果は受入判定や実装完了の証拠ではありません。
 
 探索は `--mode default` で起動し、対象を編集しません。
 

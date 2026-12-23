@@ -122,7 +122,8 @@ PIR²、IR、debug、epic、review-prは共通レビューへ入力を渡し、�
 | Neon | 親、全体の進行・計画・受入 | — | Google「Gemini Models」 |
 | Fable | 熟考担当。既定の熟考モデル | `deepthink` → `dotfiles:claude`「熟考」 | Claude Code |
 | Astra | 込み入った幅広い相談 | `dotfiles:codex` `architecture` / `review_wide` | Codex |
-| Opus | 相談、前提検証・反証、独立レビュー | `dotfiles:claude` 各相談・レビュー用途 | Google「Claude and GPT models」、枯渇時はClaude Code |
+| Opus | 独立レビュー | `dotfiles:claude`「独立レビュー」 | Claude Code CLI 直接起動 |
+| Opus | 相談、前提検証・反証 | `dotfiles:claude` 各相談用途 | Google「Claude and GPT models」、枯渇時はClaude Code |
 | Carbon | 第二意見、相談・反証・独立レビュー・設計相談・熟考・探索の最終フォールバック | 共有 `agy` Skill（`consult` / 探索は `consult_light`） | Google「Gemini Models」 |
 | Luna | 手順まで決まった実装、コードの経路・仕組みの調査 | `dotfiles:codex`「範囲を決めた実装」「コード調査」（`worker`） | Codex |
 | Sonnet | 目的・完了条件が決まり、既存パターン内で手順を任せる実装 | `dotfiles:claude`「範囲を決めた実装」 | Google「Claude and GPT models」、枯渇時はClaude Code |

@@ -20,7 +20,7 @@
 | 熟考 | `fable` | `high` | `plan` |
 | 一般相談・第二意見 | `opus` | `high`（軽い相談は`medium`） | `plan` |
 | 探索 | `haiku` | `medium`（単純な所在確認は`low`） | `default` |
-| 独立レビュー | `opus` | `high` | `plan` |
+| 独立レビュー | `claude-opus-5-6` | `high` | `plan` |
 | 前提検証・反証 | `opus` | `high` | `plan` |
 | 範囲を決めた実装 | `sonnet`（難所・高リスクは`opus`） | `high` | `auto` |
 
@@ -55,7 +55,8 @@
 - PROMPTに含める参照資料の実体絶対path: `~/.agents/skills/code-review-guidance/SKILL.md` と `~/.agents/skills/code-review-guidance/references/result-contract.md`。評価者自身に読み込ませます。
 - plan modeの評価担当はコマンドを実行できない場合があるため、親が実行したテスト・確認の結果をPROMPTで渡します。
 - Claudeが返す: `COVERAGE` / `VERDICT`、根拠付き指摘、未確認範囲、担当外の重要事項（ある場合）。
-- 起動: 配分表の値を使い `--mode plan` にします。編集・修正は依頼しません。
+- 対象 repository で配分表の値を使い、`claude -p --model "$MODEL" --effort "$EFFORT" --permission-mode "$MODE" --output-format json < "$PROMPT_FILE"` を実行します。編集・修正は依頼しません。
+- 終了コードと出力の `is_error`、`modelUsage` のモデル名、`result` の評価内容を確認します。
 
 ## 前提検証・反証
 
