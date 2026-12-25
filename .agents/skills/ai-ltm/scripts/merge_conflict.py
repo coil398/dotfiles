@@ -23,6 +23,8 @@ import tempfile
 from pathlib import Path
 from typing import Any
 
+from vector_search import rebuild_embeddings
+
 
 MERGED_TABLES = ("episodes", "meta", "config")
 
@@ -94,8 +96,13 @@ def _read_rows(
     conn: sqlite3.Connection, table: str, key_columns: list[str]
 ) -> dict[tuple[Any, ...], dict[str, Any]]:
     rows = conn.execute(f'SELECT * FROM "{table}"').fetchall()
+    # Two index rebuilds can give identical text different weights.
+    # Only merge the source fields, so this never duplicates an episode.
     return {
-        tuple(row[column] for column in key_columns): dict(row)
+        tuple(row[column] for column in key_columns): {
+            name: row[name] for name in row.keys()
+            if table != "episodes" or name != "embedding"
+        }
         for row in rows
     }
 
@@ -242,10 +249,10 @@ def _refresh_search_state_if_needed(
         f'SELECT {projection} FROM episodes ORDER BY id'
     ).fetchall()
     corpus_changed = [tuple(row) for row in target_rows] != [tuple(row) for row in base_rows]
-    if corpus_changed:
-        target.execute("UPDATE episodes SET embedding = NULL")
-        if _table_exists(target, "config"):
-            target.execute("DELETE FROM config WHERE key = '_idf'")
+    if _table_exists(target, "config"):
+        cached = target.execute("SELECT value FROM config WHERE key = '_idf'").fetchone()
+        if corpus_changed or not cached or not cached[0]:
+            rebuild_embeddings(target, commit=False)
 
     if not _table_exists(target, "episodes_fts"):
         return

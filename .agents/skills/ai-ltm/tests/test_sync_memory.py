@@ -1,3 +1,4 @@
+import json
 import os
 import sqlite3
 import subprocess
@@ -90,6 +91,9 @@ class SyncMemoryTest(unittest.TestCase):
             )
             conn.execute("INSERT INTO config VALUES ('fts_weight', '0.5')")
             conn.execute("INSERT INTO config VALUES ('vector_weight', '0.5')")
+            conn.execute("INSERT INTO config VALUES ('time_decay_days', '30')")
+            conn.execute("INSERT INTO config VALUES ('usage_recency_days', '30')")
+            conn.execute("INSERT INTO config VALUES ('usage_boost_weight', '0.3')")
             conn.execute("INSERT INTO config VALUES ('_idf', '{\"base\":1.0}')")
             conn.execute("INSERT INTO meta VALUES ('schema_version', '1')")
             conn.execute("UPDATE episodes SET embedding = '{\"base\":1.0}'")
@@ -114,6 +118,16 @@ class SyncMemoryTest(unittest.TestCase):
         git(self.other, "add", "memory.db")
         git(self.other, "commit", "-m", message)
         git(self.other, "push", "origin", "main")
+
+    def assert_searchable(self, query: str, count: int) -> None:
+        result = subprocess.run(
+            [sys.executable, str(SKILL_DIR / "scripts" / "vector_search.py"),
+             "combined", "--db", str(self.db), "--query", query, "--limit", "10"],
+            text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=False,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(len(json.loads(result.stdout)), count)
+        self.assertEqual(rows(self.db, "SELECT COUNT(*) FROM episodes WHERE embedding IS NULL"), [(0,)])
 
     def test_pull_merges_remote_and_dirty_rows_id_collision_usage_meta_and_config(self) -> None:
         other_db = self.other / "memory.db"
@@ -147,10 +161,12 @@ class SyncMemoryTest(unittest.TestCase):
         self.assertEqual(dict(rows(self.db, "SELECT key, value FROM meta")), {
             "schema_version": "1", "remote_revision": "2", "local_revision": "3",
         })
-        self.assertEqual(dict(rows(self.db, "SELECT key, value FROM config")), {
+        self.assertEqual(dict(rows(self.db, "SELECT key, value FROM config WHERE key != '_idf'")), {
             "fts_weight": "0.7", "vector_weight": "0.8",
+            "time_decay_days": "30", "usage_recency_days": "30", "usage_boost_weight": "0.3",
         })
-        self.assertEqual(rows(self.db, "SELECT DISTINCT embedding FROM episodes"), [(None,)])
+        self.assert_searchable("local", 5)
+        self.assert_searchable("remote", 2)
         self.assertEqual(
             rows(self.db, "SELECT summary FROM episodes_fts WHERE episodes_fts MATCH 'local' ORDER BY summary"),
             [("local 2",), ("local 4",), ("local 5",), ("local 6",), ("local 7",)],
@@ -265,7 +281,7 @@ class SyncMemoryTest(unittest.TestCase):
         self.assertEqual(git(self.local, "status", "--short").stdout.rstrip(), " M memory.db")
         self.assertEqual(git(self.other, "rev-parse", "HEAD").stdout.strip(), remote_head_before)
 
-    def test_remote_only_episode_change_invalidates_cached_vectors(self) -> None:
+    def test_remote_only_episode_change_refreshes_cached_vectors(self) -> None:
         execute(
             self.other / "memory.db",
             "INSERT INTO episodes VALUES (2, 'remote cache change', NULL, 'remote', '{\"stale\":1}', 0, NULL, 0, '2026-05-02')",
@@ -275,12 +291,33 @@ class SyncMemoryTest(unittest.TestCase):
         result = self.run_sync()
 
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(rows(self.db, "SELECT value FROM config WHERE key = '_idf'"), [])
-        self.assertEqual(rows(self.db, "SELECT DISTINCT embedding FROM episodes"), [(None,)])
+        self.assert_searchable("cache", 1)
+        self.assertNotIn("stale", json.loads(rows(self.db, "SELECT embedding FROM episodes WHERE id=2")[0][0]))
         self.assertEqual(
             rows(self.db, "SELECT summary FROM episodes_fts WHERE episodes_fts MATCH 'cache'"),
             [("remote cache change",)],
         )
+
+    def test_same_edit_with_different_embeddings_does_not_duplicate_text(self) -> None:
+        for db, key in [(self.db, "local"), (self.other / "memory.db", "remote")]:
+            execute(db, "UPDATE episodes SET summary = 'shared', embedding = ?", (json.dumps({key: 1.0}),))
+        self.commit_other()
+        result = self.run_sync()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(rows(self.db, "SELECT id, summary FROM episodes"), [(1, "shared")])
+        self.assert_searchable("shared", 1)
+
+    def test_push_repairs_missing_index_without_changing_episode_content(self) -> None:
+        execute(self.other / "memory.db", "DELETE FROM config WHERE key = '_idf'")
+        execute(self.other / "memory.db", "UPDATE episodes SET embedding = NULL")
+        self.commit_other()
+        result = self.run_sync("push")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assert_searchable("base", 1)
+        self.assertEqual(rows(self.db, "SELECT id, summary FROM episodes"), [(1, "base")])
+        head = git(self.local, "rev-parse", "HEAD").stdout
+        self.assertEqual(self.run_sync("push").returncode, 0)
+        self.assertEqual(git(self.local, "rev-parse", "HEAD").stdout, head)
 
     def test_diverged_binary_history_is_logically_merged(self) -> None:
         execute(

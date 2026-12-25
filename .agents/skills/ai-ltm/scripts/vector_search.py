@@ -370,7 +370,7 @@ def get_config(
     return values
 
 
-def rebuild_embeddings(conn: sqlite3.Connection) -> int:
+def rebuild_embeddings(conn: sqlite3.Connection, *, commit: bool = True) -> int:
     """Rebuild TF-IDF embeddings for all episodes."""
     rows = conn.execute(
         "SELECT id, summary, context, tags FROM episodes"
@@ -388,9 +388,10 @@ def rebuild_embeddings(conn: sqlite3.Connection) -> int:
     # Store IDF as a special config entry for incremental updates
     conn.execute(
         "INSERT OR REPLACE INTO config (key, value) VALUES ('_idf', ?)",
-        (json.dumps(idf, ensure_ascii=False, separators=(",", ":")),),
+        (json.dumps(idf, ensure_ascii=False, separators=(",", ":"), sort_keys=True),),
     )
-    conn.commit()
+    if commit:
+        conn.commit()
     return len(rows)
 
 

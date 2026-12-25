@@ -183,6 +183,8 @@ recency_factor = 1 / (1 + days_since_last_used / usage_recency_days)
 
 `sync_memory.py` は共通祖先・ローカル・リモートの DB を使い、`episodes`、`meta`、`config` を自動で3-way mergeする。Git に SQLite バイナリの内容を選ばせず、双方で追加・変更された記憶を保持し、検索インデックスの整合性を検証した DB へ原子的に置換する。
 
+同期では本文、タグ、IDの変更または保存済みIDFの欠落があれば、統合した全件からTF-IDFを再計算する。検索用ベクトルの差は本文の競合判定から除く。
+
 次の場合、同期CLIは既存作業を壊さないよう処理前に停止する:
 
 - `memory.db` 以外の変更がワークツリーにある
