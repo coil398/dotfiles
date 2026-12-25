@@ -19,6 +19,10 @@ child) does not apply this paragraph: it does the work itself.
 
 Choose the role and model separately. Use `worker` for scoped changes,
 `explorer` for read-only exploration, and `default` for general evaluation.
+For the dedicated `ai-ltm` session recall, omit `agent_type`. The recall
+script can update its repository during the pull stage, which requires
+the default role's write access.
+
 A role name does not select a model. Before leaving the model unspecified,
 check that the task suits the configured default under
 `~/.agents/skills/delegation/references/implementation-delegation.md`.
