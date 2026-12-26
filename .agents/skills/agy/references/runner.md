@@ -9,11 +9,11 @@
 | `--prompt-file PATH` または `--prompt TEXT` | どちらか一方。非空。既定は絶対pathのfile。runnerは先頭に委譲実行者向けの固定前置き（別AI CLI・サブエージェント・多agent機能・`agy` Skillを使わない、recallしない、commit・push・外部送信をしない、planでは編集せず、コマンド実行が拒否されるためファイル読み取りtoolを使い実行結果は親に依頼する、autoでは依頼された範囲だけ編集する、自分の確認は完了まで実行する、親が監視する長時間の処理は起動を確認したら返り監視しない、大きなログは必要行に絞る）を付けて保存する |
 | `--cwd PATH` | 必須。既存directoryの絶対path。canonical化し、ACP serverのprocess cwdと `session/new`・`session/load` の `cwd` の両方に渡す |
 | `--provider {agy,claude,devin,opencode}` | 任意。既定は `agy`。`claude`・`devin`・`opencode` はそれぞれのACP serverを起動する |
-| `--model ID` | 必須。`agy` / `claude` / `devin` は `[A-Za-z0-9._-]+`（例 `gemini-helium-xhigh`、`opus`、`swe-2-high`）。`opencode` は `provider/model:tag` 形式を含む `[A-Za-z0-9._:/-]+`（例 `anthropic/claude-fable-5`、`ollama-cloud/gpt-oss:120b`） |
+| `--model ID` | 必須。`agy` / `claude` / `devin` は `[A-Za-z0-9][A-Za-z0-9._-]*`（例 `gemini-helium-xhigh`、`opus`、`swe-2-high`）。`opencode` は `provider/model:tag` 形式を含む `[A-Za-z0-9][A-Za-z0-9._:/-]*`（例 `anthropic/claude-fable-5`、`ollama-cloud/gpt-oss:120b`） |
 | `--mode {plan,auto,default}` | 必須。`agy` は `plan` / `auto`、`claude` は `plan` / `auto` / `default`、`devin` は `plan` / `auto`（ACP側 `bypass` へ変換）、`opencode` は `plan` / `auto`（ACP側 `build` へ変換）。非対応の組は起動前に拒否する |
 | `--effort LEVEL` | `claude` では必須（`low`、`medium`、`high`、`xhigh`、`max`。`default` は不可）。`opencode` では任意（`low`、`medium`、`high`、`xhigh`、`max`、`default`。省略時は `effort` を送らない）。`agy` / `devin` では指定しない |
 | `--work-dir PATH` | 必須の絶対path。無ければmode `0700` で作成。置き場は [pir2/references/sanitized-cwd.md](../../pir2/references/sanitized-cwd.md) に従い、親の `RUN_DIR` があればそれを使い、単発時は `../../pir2/scripts/reserve-run-dir.sh` で確保する |
-| `--run-id ID` | 必須。一意な `[A-Za-z0-9._-]+` |
+| `--run-id ID` | 必須。一意な `[A-Za-z0-9][A-Za-z0-9._-]*` |
 | `--session-file PATH` | 任意の絶対path。前の文脈が必要な同一jobの継続にだけ使う。新規はfileと `.meta` の両方が未作成、継続は両方が既存のregular non-symlink file。親directoryが無ければ起動前にmode `0700` で作成する |
 
 例:
@@ -32,16 +32,16 @@ python3 /absolute/path/.agents/skills/agy/scripts/agy-run.py \
 
 ## 起動と完了
 
-1. 引数を検証する。引数の誤りも `wait_status=invocation_error` の1行JSONで返す。同じproviderで同じ `RUN_ID` の成果物が1つでもあれば起動を拒否する。`SESSION_FILE` と `.meta` が成果物pathと衝突する場合、片方だけ存在する場合、`.meta` の `CWD` / `MODE` が今回の値と一致しない場合、または記録された `PROVIDER` が今回の値と異なる場合も拒否する。
-2. providerに対応するCLI（`agy` / `npx` / `devin` / `opencode`）を `shutil.which` で解決する。相対path、またはrunnerのcurrent directory配下に解決された場合は拒否する。
-3. prompt・stderr・run.logをexclusive作成し、監督workerを新しいsessionで親shellから切り離して起動する。
+1. 引数を検証する。引数の誤りも `wait_status=invocation_error` の1行JSONで返す。同じproviderで同じ `RUN_ID` の成果物が1つでもあれば起動を拒否する。`SESSION_FILE` と `.meta` が成果物pathと衝突する場合、片方だけ存在する場合、`.meta` の `CWD` / `MODE` が今回の値と一致しない場合、または記録された `PROVIDER`（欠落時は `agy` とみなす）が今回の値と異なる場合も拒否する。
+2. providerに対応するCLI（`agy` / `npx` / `devin` / `opencode`）を `shutil.which` で解決する。相対path、またはrunnerのcurrent directoryや `--cwd` と一致・配下に解決された場合（symlink解決前後とも確認）は拒否する。
+3. prompt・stderr・run.log・state.txt・events.jsonlをexclusive作成し、監督workerを新しいsessionで親shellから切り離して起動する。
 4. workerがhelperを起動し、helperのPIDを `<provider>-<RUN_ID>-pid` に、worker自身のPIDを run.log の `event=worker_start pid=` に記録する。helper PIDを記録できない場合はhelperを停止してから終了する。`agy` providerでは `agy acp --add-dir <共有skills root>` を起動し、起動されたrunner pathから求めた共有skills directoryを読み取り用にworkspaceへ加える。runner pathがsymlinkで実体directoryが異なる場合は、存在する実体directoryも加える。存在しないdirectoryは渡さない。helperは全providerで `DOTFILES_AUTOSYNC_SKIP=1` と `JEV_HOOKS_MODE=off` を設定し、`ACP_BACKEND` を環境から除去する（`agy` の `--mode auto` のときのみさらに `AGY_DELEGATED_BY_RUNNER=1` を付ける）。実行中は `${XDG_STATE_HOME:-$HOME/.local/state}/dotfiles-autosync/holds/` に自分のPIDを記録したhold fileを保持する。
 5. helperは `initialize` → `session/new`（継続時は `session/load`）のあと、`agy` では `session/set_model` → `session/set_mode`、`claude` / `devin` / `opencode` では `session/set_config_option` で設定を適用してから `session/prompt` を送る。準備段階の各requestは120秒で打ち切り、`session/prompt` には期限を設けない。
-6. helper終了後、新規sessionで `SESSION_FILE` が指定されていれば、workerがsession idと `.meta`（`CWD=`、`MODE=`、`PROVIDER=`）を一時fileからhard linkで公開する。既存fileは置き換えず、片方だけ公開できた場合はそれを取り除く。保存に失敗し、helperが成功していた場合はEXITを125にする。
+6. helper終了後、新規sessionで `SESSION_FILE` が指定され、`TURN_STARTED_AT` が記録されていれば（0ターンの準備失敗では公開しない）、workerがsession idと `.meta`（`CWD=`、`MODE=`、`PROVIDER=`）を一時fileからhard linkで公開する。既存fileは置き換えず、片方だけ公開できた場合はそれを取り除く。保存に失敗し、helperが成功していた場合はEXITを125にする。
 7. workerが公開marker `<provider>-<RUN_ID>-done` に `EXIT=<整数>` の1行をexclusive作成する。捕捉できないsignal（SIGKILL等）で終了したhelperは `128+signal番号` を記録する。
 8. 親scriptは最大10800秒、markerを待つ。待機中にworkerがmarkerなしで終了した場合と期限に達した場合は、agyをkill・restartせずに未完了statusを返す。
 
-helperはSIGTERM・SIGINT・SIGHUPを受けると `agy acp` を停止し、stateとhelper-doneを書き、hold fileを除去してから終了する（EXIT 4）。runnerに自動retry、model・mode変更、権限昇格、外部送信はありません。
+helperはSIGTERM・SIGINT・SIGHUPを受けると `agy acp` のプロセスグループ全体を停止し、stateとhelper-doneを書き、hold fileを除去してから終了する（EXIT 4）。runnerに自動retry、model・mode変更、権限昇格、外部送信はありません。
 
 ## Claude / Devin / OpenCode ACP provider
 
@@ -77,7 +77,7 @@ helperはSIGTERM・SIGINT・SIGHUPを受けると `agy acp` を停止し、state
 | `<provider>-<RUN_ID>-last.md` | 今回の `session/prompt` 送信後に受け取った `agent_message_chunk` の連結。`session/load` で再送される過去の履歴は含めない |
 | `<provider>-<RUN_ID>-events.jsonl` | `agy acp` から受信した全行 |
 | `<provider>-<RUN_ID>-err.txt` | agy・helper・workerのstderr |
-| `<provider>-<RUN_ID>-run.log` | 固定event名と `key=value` の実行ログ。prompt・応答本文・command引数は記録しない |
+| `<provider>-<RUN_ID>-run.log` | 固定event名と `key=value` の実行ログ。prompt・応答本文・command引数は記録せず、認証情報形式の値は `[redacted]` で伏せる |
 | `<provider>-<RUN_ID>-state.txt` | helperが追記する `key=value`。同じkeyは後の行が優先 |
 | `<provider>-<RUN_ID>-done` | 公開完了marker |
 | `<provider>-<RUN_ID>-helper-done` | helper内部の完了marker |

@@ -34,18 +34,24 @@ PROVIDER_MODE_MAP = {
     "opencode": {"plan": "plan", "auto": "build"},
 }
 EFFORTS = ("low", "medium", "high", "xhigh", "max", "default")
-SESSION_ID_RE = re.compile(r"[A-Za-z0-9._-]+\Z")
-CREDENTIAL_RE = re.compile(r"(?i)(api[_-]?key|token|secret|password|bearer)\S*")
+SESSION_ID_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*\Z")
+CREDENTIAL_RE = re.compile(
+    r"""(?i)(?:bearer(?:\s*[:=]\s*|\s+)\S+|(?:api[_ -]?key|token|secret|password)(?:["']?\s*[:=]\s*\S+|\S*))"""
+)
 
 
 def timestamp_now() -> str:
     return datetime.now().astimezone().isoformat(timespec="seconds")
 
 
+def redact_credentials(text: str) -> str:
+    return CREDENTIAL_RE.sub("[redacted]", text)
+
+
 def safe_value(value) -> str:
     text = str(value)
     text = "".join(" " if ch in "\r\n\t" or ord(ch) < 32 else ch for ch in text)
-    text = CREDENTIAL_RE.sub("[redacted]", text)
+    text = redact_credentials(text)
     if len(text) > 120:
         text = text[:117] + "..."
     return text.replace(" ", "_") if text else '""'
@@ -120,6 +126,7 @@ class AcpClient:
         self.proc = subprocess.Popen(
             acp_command, cwd=cwd, env=env, text=True, encoding="utf-8",
             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=sys.stderr,
+            start_new_session=True,
         )
         self.log = log
         self.events = events_path.open("a", encoding="utf-8")
@@ -235,8 +242,10 @@ class AcpClient:
         if kind == "config_option_update":
             options = update.get("configOptions") or []
             for option in options if isinstance(options, list) else []:
-                if option.get("id") in ("model", "thought_level", "effort", "mode"):
-                    self.observed[option["id"]] = str(option.get("currentValue"))
+                if (isinstance(option, dict)
+                        and option.get("id") in ("model", "thought_level", "effort", "mode")
+                        and option.get("currentValue") is not None):
+                    self.observed[option["id"]] = str(option["currentValue"])
             return
         if not self.prompt_sent:
             return
@@ -250,23 +259,49 @@ class AcpClient:
             if call_id and status:
                 self.tool_calls[call_id] = status
 
+    def _signal_group(self, sig: int) -> bool:
+        try:
+            os.killpg(self.proc.pid, sig)
+            return True
+        except (ProcessLookupError, PermissionError):
+            return False
+
+    def _wait_group_gone(self, timeout: float) -> bool:
+        deadline = time.monotonic() + timeout
+        while True:
+            try:
+                os.killpg(self.proc.pid, 0)
+            except (ProcessLookupError, PermissionError):
+                return True
+            if time.monotonic() >= deadline:
+                return False
+            time.sleep(0.05)
+
     def close(self) -> int | None:
         try:
             self.proc.stdin.close()
         except OSError:
             pass
+        exit_code: int | None = None
         try:
-            return self.proc.wait(timeout=10)
+            exit_code = self.proc.wait(timeout=5)
         except subprocess.TimeoutExpired:
-            self.proc.terminate()
-            try:
-                return self.proc.wait(timeout=10)
-            except subprocess.TimeoutExpired:
+            if self._signal_group(signal.SIGTERM):
+                try:
+                    exit_code = self.proc.wait(timeout=5)
+                except subprocess.TimeoutExpired:
+                    self._signal_group(signal.SIGKILL)
+                    exit_code = self.proc.wait()
+            else:
                 self.proc.kill()
-                return self.proc.wait()
+                exit_code = self.proc.wait()
         finally:
+            if self._signal_group(signal.SIGTERM) and not self._wait_group_gone(1.0):
+                self._signal_group(signal.SIGKILL)
+                self._wait_group_gone(1.0)
             self.reader.join(timeout=5)
             self.events.close()
+        return exit_code
 
 
 def parse_args(argv=None):
@@ -350,12 +385,28 @@ def run(args, state: State, log: RunLog) -> int:
                 result = client.call("session/set_config_option", {
                     "sessionId": session_id, "configId": config_id, "value": value,
                 }, SETUP_TIMEOUT_SECONDS)
-                options = result.get("configOptions") or []
-                observed = next((option.get("currentValue") for option in options
-                                 if option.get("id") == config_id), None)
+                options = result.get("configOptions")
+                if not isinstance(options, list):
+                    raise AcpFailure(f"{config_id} config option response did not include configOptions list")
+                seen_ids: set[str] = set()
+                for option in options:
+                    if not isinstance(option, dict):
+                        continue
+                    opt_id = option.get("id")
+                    if opt_id in ("model", "thought_level", "effort", "mode"):
+                        seen_ids.add(opt_id)
+                        opt_value = option.get("currentValue")
+                        if opt_value is not None:
+                            client.observed[opt_id] = str(opt_value)
+                if args.provider == "opencode" and args.effort is None and "effort" not in seen_ids:
+                    client.observed.pop("effort", None)
+                observed = next(
+                    (option.get("currentValue") for option in options
+                     if isinstance(option, dict) and option.get("id") == config_id),
+                    None,
+                )
                 if observed is None:
                     raise AcpFailure(f"{config_id} config option response did not include currentValue")
-                client.observed[config_id] = str(observed)
                 if str(observed) != value:
                     raise AcpFailure(f"{config_id} config option mismatch: requested {value}, observed {observed}")
         client.prompt_sent = True
@@ -369,13 +420,17 @@ def run(args, state: State, log: RunLog) -> int:
         state.set(STOP_REASON=stop_reason, USAGE=result.get("usage") or {})
         exit_code = EXIT_OK if stop_reason == "end_turn" else EXIT_TURN_NOT_ENDED
     except (AcpFailure, OSError) as exc:
-        state.set(FAILURE=str(exc))
-        log.event("helper_failure", reason=str(exc))
-        print(f"agy helper: {exc}", file=sys.stderr)
+        reason = redact_credentials(str(exc))
+        state.set(FAILURE=reason)
+        log.event("helper_failure", reason=reason)
+        print(f"agy helper: {reason}", file=sys.stderr)
     finally:
         agy_exit = client.close()
         final_text = "".join(client.chunks)
-        args.final_response.write_text(final_text, encoding="utf-8")
+        flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0)
+        fd = os.open(args.final_response, flags, 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8") as stream:
+            stream.write(final_text)
         failed = sum(1 for status in client.tool_calls.values() if status == "failed")
         state.set(
             AGY_EXIT=agy_exit,
@@ -426,9 +481,10 @@ def main(argv=None) -> int:
         hold_path = create_autosync_hold()
         exit_code = run(args, state, log)
     except (AcpFailure, OSError) as exc:
-        state.set(FAILURE=f"helper setup failed: {exc}")
-        log.event("helper_failure", reason=str(exc))
-        print(f"agy helper: setup failed: {exc}", file=sys.stderr)
+        reason = redact_credentials(str(exc))
+        state.set(FAILURE=redact_credentials(f"helper setup failed: {exc}"))
+        log.event("helper_failure", reason=reason)
+        print(f"agy helper: setup failed: {reason}", file=sys.stderr)
     finally:
         if hold_path is not None:
             try:

@@ -27,10 +27,10 @@ EXIT_WAIT_INCOMPLETE = 124
 EXIT_STARTUP = 125
 MAX_WAIT_SECONDS = 10800
 POLL_SECONDS = 0.5
-RUN_ID_RE = re.compile(r"[A-Za-z0-9._-]+\Z")
-MODEL_RE = re.compile(r"[A-Za-z0-9._-]+\Z")
-OPENCODE_MODEL_RE = re.compile(r"[A-Za-z0-9._:/-]+\Z")
-SESSION_ID_RE = re.compile(r"[A-Za-z0-9._-]+\Z")
+RUN_ID_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*\Z")
+MODEL_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*\Z")
+OPENCODE_MODEL_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:/-]*\Z")
+SESSION_ID_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*\Z")
 PROVIDERS = ("agy", "claude", "devin", "opencode")
 MODES = ("plan", "auto", "default")
 PROVIDER_MODE_MAP = {
@@ -128,7 +128,9 @@ def append_text(path: Path, text: str) -> None:
 
 def log_event(path: Path, run_id: str, name: str, **fields) -> None:
     parts = [timestamp_now(), f"run_id={run_id}", f"event={name}"]
-    parts.extend(f"{key}={str(value).replace(' ', '_') or chr(34) * 2}" for key, value in fields.items())
+    for key, value in fields.items():
+        text = "".join(" " if ch in "\r\n\t" or ord(ch) < 32 else ch for ch in str(value))
+        parts.append(f"{key}={text.replace(' ', '_') or chr(34) * 2}")
     append_text(path, " ".join(parts) + "\n")
 
 
@@ -182,18 +184,23 @@ def json_value(text, default):
         return default
 
 
-def resolve_cli(name: str) -> str:
+def resolve_cli(name: str, target_cwd: Path) -> str:
     command = shutil.which(name)
     if not command:
         raise RunnerError(f"{name} CLI was not found on PATH", EXIT_AGY_MISSING)
     path = Path(command)
     if not path.is_absolute():
         raise RunnerError(f"resolved {name} CLI path must be absolute", EXIT_AGY_MISSING)
+    parent_resolved = path.parent.resolve()
     resolved = path.resolve()
-    current = Path.cwd().resolve()
-    if resolved == current or current in resolved.parents:
-        raise RunnerError(f"resolved {name} CLI path must not be inside the current working directory",
-                          EXIT_AGY_MISSING)
+    forbidden = (Path.cwd().resolve(), target_cwd.resolve())
+    for candidate in (parent_resolved, resolved):
+        for base in forbidden:
+            if candidate == base or base in candidate.parents:
+                raise RunnerError(
+                    f"resolved {name} CLI path must not be inside the current or target directory",
+                    EXIT_AGY_MISSING,
+                )
     return str(resolved)
 
 
@@ -241,12 +248,12 @@ def validate(args) -> tuple[str, str]:
     elif args.provider in ("agy", "devin") and args.effort is not None:
         raise RunnerError(f"--effort is not supported when --provider {args.provider}")
     if not RUN_ID_RE.fullmatch(args.run_id):
-        raise RunnerError("--run-id must match [A-Za-z0-9._-]+")
+        raise RunnerError("--run-id must match [A-Za-z0-9][A-Za-z0-9._-]*")
     if args.provider == "opencode":
         if not OPENCODE_MODEL_RE.fullmatch(args.model):
-            raise RunnerError("--model must match [A-Za-z0-9._:/-]+")
+            raise RunnerError("--model must match [A-Za-z0-9][A-Za-z0-9._:/-]*")
     elif not MODEL_RE.fullmatch(args.model):
-        raise RunnerError("--model must match [A-Za-z0-9._-]+")
+        raise RunnerError("--model must match [A-Za-z0-9][A-Za-z0-9._-]*")
     for label, path in (("--cwd", args.cwd), ("--work-dir", args.work_dir),
                         ("--session-file", args.session_file)):
         if path is not None and not path.is_absolute():
@@ -286,7 +293,7 @@ def session_info(session_file: Path | None, cwd: str, mode: str, provider: str):
             recorded[key] = value
     recorded_provider = recorded.get("PROVIDER")
     if (recorded.get("CWD") != cwd or recorded.get("MODE") != mode
-            or recorded_provider not in (None, provider)):
+            or (recorded_provider or "agy") != provider):
         raise RunnerError("SESSION_META CWD/MODE/PROVIDER do not match this run: "
                           f"recorded CWD={recorded.get('CWD')} MODE={recorded.get('MODE')} "
                           f"PROVIDER={recorded_provider}")
@@ -334,16 +341,16 @@ def worker(args) -> int:
         command = [
             sys.executable, str(HELPER),
             "--provider", args.provider, "--acp-command", args.acp_cmd,
-            "--cwd", cwd, "--model", args.model, "--mode", args.mode,
+            "--cwd", cwd, f"--model={args.model}", "--mode", args.mode,
             "--prompt-file", str(paths["PROMPT_FILE"]), "--events", str(paths["EVENTS_FILE"]),
             "--final-response", str(paths["FINAL_RESPONSE_FILE"]),
             "--state", str(paths["STATE_FILE"]), "--run-log", str(paths["RUN_LOG_FILE"]),
-            "--helper-done", str(paths["HELPER_DONE_FILE"]), "--run-id", args.run_id,
+            "--helper-done", str(paths["HELPER_DONE_FILE"]), f"--run-id={args.run_id}",
         ]
         if args.effort is not None:
             command += ["--effort", args.effort]
         if args.resume_session_id:
-            command += ["--resume-session-id", args.resume_session_id]
+            command += [f"--resume-session-id={args.resume_session_id}"]
         with paths["STDERR_FILE"].open("a", encoding="utf-8") as err:
             helper = subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=err, stderr=err)
             try:
@@ -358,8 +365,10 @@ def worker(args) -> int:
         if exit_code < 0:
             exit_code = 128 - exit_code
         if args.session_file is not None and not args.resume_session_id:
-            session_id = read_state(paths["STATE_FILE"]).get("SESSION_ID")
-            if session_id and SESSION_ID_RE.fullmatch(session_id):
+            state = read_state(paths["STATE_FILE"])
+            session_id = state.get("SESSION_ID")
+            if ("TURN_STARTED_AT" in state
+                    and session_id and SESSION_ID_RE.fullmatch(session_id)):
                 meta = args.session_file.with_name(args.session_file.name + ".meta")
                 try:
                     publish_session(args.session_file, meta, session_id, cwd, args.mode,
@@ -505,19 +514,21 @@ def main(argv=None) -> int:
                 raise RunnerError("SESSION_FILE paths collide with RUN_ID artifacts")
         resume_id, _meta, _is_new = session_info(args.session_file, cwd, args.mode, args.provider)
         if args.provider == "agy":
-            acp_cmd = [resolve_cli("agy"), "acp"]
+            acp_cmd = [resolve_cli("agy", args.cwd), "acp"]
             for skills_dir in agy_shared_skills_dirs():
                 acp_cmd.extend(["--add-dir", skills_dir])
             prefix = RUNNER_DELEGATION_PREFIX
         elif args.provider == "claude":
-            acp_cmd = [resolve_cli("npx"), "-y", f"{CLAUDE_ACP_PACKAGE}@{CLAUDE_ACP_VERSION}"]
+            acp_cmd = [resolve_cli("npx", args.cwd), "-y", f"{CLAUDE_ACP_PACKAGE}@{CLAUDE_ACP_VERSION}"]
             prefix = claude_runner_delegation_prefix(args.mode)
         else:
-            acp_cmd = [resolve_cli(args.provider), "acp"]
+            acp_cmd = [resolve_cli(args.provider, args.cwd), "acp"]
             prefix = generic_runner_delegation_prefix(args.mode)
         write_exclusive(paths["PROMPT_FILE"], prefix + prompt)
         write_exclusive(paths["STDERR_FILE"], "")
         write_exclusive(paths["RUN_LOG_FILE"], "")
+        write_exclusive(paths["STATE_FILE"], "")
+        write_exclusive(paths["EVENTS_FILE"], "")
     except (OSError, UnicodeError, RunnerError) as exc:
         code = exc.exit_code if isinstance(exc, RunnerError) else EXIT_VALIDATION
         return summary(args, paths, code, "invocation_error", error=str(exc),
@@ -528,8 +539,8 @@ def main(argv=None) -> int:
               mode=args.mode, resume=bool(resume_id))
     worker_cmd = [
         sys.executable, str(Path(__file__).resolve()), "--_worker",
-        "--prompt", "-", "--cwd", cwd, "--model", args.model, "--mode", args.mode,
-        "--work-dir", str(args.work_dir), "--run-id", args.run_id,
+        "--prompt", "-", "--cwd", cwd, f"--model={args.model}", "--mode", args.mode,
+        "--work-dir", str(args.work_dir), f"--run-id={args.run_id}",
         "--_provider", args.provider, "--_acp-cmd", json.dumps(acp_cmd),
     ]
     if args.session_file is not None:
@@ -537,7 +548,7 @@ def main(argv=None) -> int:
     if args.effort is not None:
         worker_cmd += ["--effort", args.effort]
     if resume_id:
-        worker_cmd += ["--_resume-session-id", resume_id]
+        worker_cmd += [f"--_resume-session-id={resume_id}"]
     try:
         with paths["STDERR_FILE"].open("a", encoding="utf-8") as err:
             supervisor = subprocess.Popen(worker_cmd, stdin=subprocess.DEVNULL,

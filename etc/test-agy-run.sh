@@ -12,8 +12,10 @@ trap 'rm -rf "$TEST_ROOT"' EXIT
 timeout 300 python3 - "$RUNNER" "$TEST_ROOT" <<'PY'
 import json
 import os
+import signal
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 runner = sys.argv[1]
@@ -27,7 +29,7 @@ record = root / "fake-record.jsonl"
 
 fake = bin_dir / "agy"
 fake.write_text(r'''#!/usr/bin/env python3
-import json, os, sys
+import json, os, subprocess, sys, time
 record = os.environ["FAKE_AGY_RECORD"]
 scenario = os.environ.get("FAKE_AGY_SCENARIO", "ok")
 
@@ -86,6 +88,23 @@ for line in sys.stdin:
         if scenario == "refusal":
             out({"jsonrpc": "2.0", "id": message["id"], "result": {"stopReason": "refusal"}})
             continue
+        if scenario == "rpc_error_secret":
+            out({"jsonrpc": "2.0", "id": message["id"], "error": {
+                "code": -32000,
+                "message": "auth failed: Bearer sk-secret-123 api_key: secret-456 API key: secret-789 token = tok-111 secret: sec-222 password=pw-333",
+            }})
+            continue
+        if scenario == "spawn_child":
+            child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
+            child_pid_file = os.environ["FAKE_CHILD_PID_FILE"]
+            tmp = child_pid_file + ".tmp"
+            with open(tmp, "w") as stream:
+                stream.write(f"{child.pid}\n")
+            os.replace(tmp, child_pid_file)
+            time.sleep(60)
+            result = {"stopReason": "end_turn"}
+            out({"jsonrpc": "2.0", "id": message["id"], "result": result})
+            continue
         if scenario == "permission":
             out({"jsonrpc": "2.0", "id": 900, "method": "session/request_permission",
                  "params": {"sessionId": "s1",
@@ -138,11 +157,16 @@ for line in sys.stdin:
     elif method == "session/new":
         result = {"sessionId": "claude-sess-1", "configOptions": [
             {"id": key, "currentValue": value} for key, value in config.items()]}
+    elif method == "session/load":
+        update("agent_message_chunk", content={"type": "text", "text": "OLD-HISTORY"})
+        result = {"configOptions": [
+            {"id": key, "currentValue": value} for key, value in config.items()]}
     elif method == "session/set_config_option":
         key = params["configId"]
         value = params["value"]
         config[key] = "low" if scenario == "effort_mismatch" and key == "effort" else value
-        result = {"configOptions": [{"id": key, "currentValue": config[key]}]}
+        result = {"configOptions": [
+            {"id": k, "currentValue": v} for k, v in config.items()]}
         if key == "mode":
             update("current_mode_update", currentModeId=config["mode"])
     elif method == "session/prompt":
@@ -188,11 +212,18 @@ for line in sys.stdin:
         result = {"protocolVersion": 1, "agentInfo": {"name": "devin", "version": "0.0.1"}}
     elif method == "session/new":
         result = {"sessionId": "devin-sess-1"}
+    elif method == "session/load":
+        out({"jsonrpc": "2.0", "method": "session/update",
+             "params": {"sessionId": params.get("sessionId"), "update": {
+                 "sessionUpdate": "agent_message_chunk",
+                 "content": {"type": "text", "text": "OLD-HISTORY"}}}})
+        result = {}
     elif method == "session/set_config_option":
         key = params["configId"]
         value = params["value"]
         config[key] = "ask" if scenario == "mode_mismatch" and key == "mode" else value
-        result = {"configOptions": [{"id": key, "currentValue": config[key]}]}
+        result = {"configOptions": [
+            {"id": k, "currentValue": v} for k, v in config.items()]}
     elif method == "session/prompt":
         note(event="devin_prompt", text=params["prompt"][0]["text"])
         out({"jsonrpc": "2.0", "method": "session/update",
@@ -212,6 +243,7 @@ opencode = bin_dir / "opencode"
 opencode.write_text(r'''#!/usr/bin/env python3
 import json, os, sys
 record = os.environ["FAKE_AGY_RECORD"]
+scenario = os.environ.get("FAKE_OPENCODE_SCENARIO", "ok")
 
 def out(message):
     sys.stdout.write(json.dumps(message) + "\n")
@@ -226,7 +258,8 @@ note(event="opencode_start", argv=sys.argv[1:], cwd=os.getcwd(),
      acp_backend=os.environ.get("ACP_BACKEND"),
      delegated=os.environ.get("AGY_DELEGATED_BY_RUNNER"),
      autosync_skip=os.environ.get("DOTFILES_AUTOSYNC_SKIP"))
-config = {"model": "default", "effort": "default", "mode": "plan"}
+config = {"model": "default", "mode": "plan"}
+has_effort = False
 for line in sys.stdin:
     message = json.loads(line)
     method = message.get("method")
@@ -238,11 +271,36 @@ for line in sys.stdin:
         result = {"protocolVersion": 1, "agentInfo": {"name": "opencode", "version": "0.0.1"}}
     elif method == "session/new":
         result = {"sessionId": "opencode-sess-1"}
+    elif method == "session/load":
+        out({"jsonrpc": "2.0", "method": "session/update",
+             "params": {"sessionId": params.get("sessionId"), "update": {
+                 "sessionUpdate": "agent_message_chunk",
+                 "content": {"type": "text", "text": "OLD-HISTORY"}}}})
+        result = {}
     elif method == "session/set_config_option":
         key = params["configId"]
         value = params["value"]
         config[key] = value
-        result = {"configOptions": [{"id": key, "currentValue": config[key]}]}
+        if key == "effort":
+            has_effort = True
+        if scenario == "no_variant_stale" and key == "model":
+            out({"jsonrpc": "2.0", "method": "session/update",
+                 "params": {"sessionId": "opencode-sess-1", "update": {
+                     "sessionUpdate": "config_option_update",
+                     "configOptions": [
+                         "malformed",
+                         {"id": "mode", "currentValue": None},
+                         {"id": "effort", "currentValue": "high"},
+                     ]}}})
+        opts = [
+            {"id": "model", "currentValue": config["model"]},
+            {"id": "mode", "currentValue": config["mode"]},
+        ]
+        if scenario == "with_variant":
+            opts.append({"id": "effort", "currentValue": config.get("effort", "medium")})
+        elif scenario == "ok" and has_effort:
+            opts.append({"id": "effort", "currentValue": config["effort"]})
+        result = {"configOptions": opts}
     elif method == "session/prompt":
         note(event="opencode_prompt", text=params["prompt"][0]["text"])
         out({"jsonrpc": "2.0", "method": "session/update",
@@ -553,5 +611,230 @@ code, s = run("session-provider-mismatch", "--provider", "devin",
               "--session-file", str(session), mode="plan", model="swe-2-high")
 check("session meta provider mismatch", code == 2 and s["wait_status"] == "invocation_error"
       and "PROVIDER" in s["error"], s)
+
+# 15. Provider session/load roundtrips, 0-turn non-publication, and legacy meta rejection.
+claude_session = root / "sessions" / "claude-thread"
+code, s = run("claude-s1", "--provider", "claude", "--effort", "high",
+              "--session-file", str(claude_session), mode="plan", model="opus",
+              extra_env={"FAKE_CLAUDE_SCENARIO": "ok"})
+check("claude session saved with PROVIDER",
+      code == 0 and claude_session.read_text() == "claude-sess-1\n"
+      and Path(str(claude_session) + ".meta").read_text()
+      == f"CWD={cwd}\nMODE=plan\nPROVIDER=claude\n", s)
+before_claude_reqs = len([r for r in records() if r.get("event") == "claude_request"])
+code, s = run("claude-s2", "--provider", "claude", "--effort", "high",
+              "--session-file", str(claude_session), mode="plan", model="opus",
+              extra_env={"FAKE_CLAUDE_SCENARIO": "ok"})
+claude_load_reqs = [r["params"] for r in records() if r.get("event") == "claude_request"][before_claude_reqs:]
+claude_load_params = next((r for r in claude_load_reqs if r.get("sessionId") == "claude-sess-1"), None)
+check("claude session/load roundtrip disables Remote Control and excludes history",
+      code == 0 and claude_load_params is not None
+      and claude_load_params.get("_meta") == {
+          "claudeCode": {"options": {"settings": {"remoteControlAtStartup": False}}}
+      }
+      and s["final_response"]["body"] == "claude answer", (s, claude_load_params))
+
+claude_zero_turn = root / "sessions" / "claude-zero-turn"
+code, s = run("claude-zero", "--provider", "claude", "--effort", "high",
+              "--session-file", str(claude_zero_turn), mode="plan", model="opus",
+              extra_env={"FAKE_CLAUDE_SCENARIO": "effort_mismatch"})
+check("0-turn setup failure does not publish SESSION_FILE (claude)",
+      code == 4 and not claude_zero_turn.exists()
+      and not Path(str(claude_zero_turn) + ".meta").exists(), s)
+
+devin_session = root / "sessions" / "devin-thread"
+code, s = run("devin-s1", "--provider", "devin",
+              "--session-file", str(devin_session), mode="plan", model="swe-2-high",
+              extra_env={"FAKE_DEVIN_SCENARIO": "ok"})
+check("devin session saved with PROVIDER",
+      code == 0 and devin_session.read_text() == "devin-sess-1\n"
+      and Path(str(devin_session) + ".meta").read_text()
+      == f"CWD={cwd}\nMODE=plan\nPROVIDER=devin\n", s)
+before_devin_reqs = len([r for r in records() if r.get("event") == "devin_request"])
+code, s = run("devin-s2", "--provider", "devin",
+              "--session-file", str(devin_session), mode="plan", model="swe-2-high",
+              extra_env={"FAKE_DEVIN_SCENARIO": "ok"})
+devin_load_reqs = [r for r in records() if r.get("event") == "devin_request"][before_devin_reqs:]
+check("devin session/load roundtrip excludes history",
+      code == 0 and any(r["method"] == "session/load" and r["params"]["sessionId"] == "devin-sess-1"
+                        for r in devin_load_reqs)
+      and s["final_response"]["body"] == "devin answer", (s, devin_load_reqs))
+
+devin_zero_turn = root / "sessions" / "devin-zero-turn"
+code, s = run("devin-zero", "--provider", "devin",
+              "--session-file", str(devin_zero_turn), mode="auto", model="swe-2-high",
+              extra_env={"FAKE_DEVIN_SCENARIO": "mode_mismatch"})
+check("0-turn setup failure does not publish SESSION_FILE (devin)",
+      code == 4 and not devin_zero_turn.exists()
+      and not Path(str(devin_zero_turn) + ".meta").exists(), s)
+
+legacy_session = root / "sessions" / "legacy-agy-thread"
+legacy_session.write_text("legacy-sess-1\n")
+Path(str(legacy_session) + ".meta").write_text(f"CWD={cwd}\nMODE=plan\n")
+code, s = run("devin-legacy-meta", "--provider", "devin",
+              "--session-file", str(legacy_session), mode="plan", model="swe-2-high")
+check("legacy meta without PROVIDER refused by devin",
+      code == 2 and s["wait_status"] == "invocation_error"
+      and "PROVIDER" in s["error"], s)
+code, s = run("agy-legacy-meta", "--session-file", str(legacy_session), mode="plan")
+check("legacy meta without PROVIDER accepted by agy",
+      code == 0 and s["wait_status"] == "completed", s)
+
+oc_session = root / "sessions" / "opencode-thread"
+code, s = run("opencode-s1", "--provider", "opencode",
+              "--session-file", str(oc_session), mode="plan", model="ollama-cloud/gpt-oss:120b",
+              extra_env={"FAKE_OPENCODE_SCENARIO": "ok"})
+check("opencode session saved with PROVIDER",
+      code == 0 and oc_session.read_text() == "opencode-sess-1\n"
+      and Path(str(oc_session) + ".meta").read_text()
+      == f"CWD={cwd}\nMODE=plan\nPROVIDER=opencode\n", s)
+before_oc_reqs = len([r for r in records() if r.get("event") == "opencode_request"])
+code, s = run("opencode-s2", "--provider", "opencode",
+              "--session-file", str(oc_session), mode="plan", model="ollama-cloud/gpt-oss:120b",
+              extra_env={"FAKE_OPENCODE_SCENARIO": "ok"})
+oc_load_reqs = [r for r in records() if r.get("event") == "opencode_request"][before_oc_reqs:]
+check("opencode session/load roundtrip excludes history",
+      code == 0 and any(r["method"] == "session/load" and r["params"]["sessionId"] == "opencode-sess-1"
+                        for r in oc_load_reqs)
+      and s["final_response"]["body"] == "opencode answer", (s, oc_load_reqs))
+
+# 16. OpenCode full configOptions syncs effort when present and drops stale effort when absent.
+code, s = run("opencode-variant", "--provider", "opencode", mode="plan",
+              model="anthropic/claude-fable-5",
+              extra_env={"FAKE_OPENCODE_SCENARIO": "with_variant"})
+check("opencode observes effort without --effort on variant model",
+      code == 0 and s.get("OBSERVED_EFFORT") == "medium", s)
+code, s = run("opencode-no-variant", "--provider", "opencode", mode="plan",
+              model="ollama-cloud/gpt-oss:120b",
+              extra_env={"FAKE_OPENCODE_SCENARIO": "no_variant_stale"})
+check("opencode clears stale effort when absent from configOptions and guards notification",
+      code == 0 and "OBSERVED_EFFORT" not in s and s["OBSERVED_MODE"] == "plan", s)
+
+# 17. SIGTERM to helper kills spawned child process group and removes .hold file.
+child_pid_file = root / "child.pid"
+state_home = root / "state-sigterm"
+holds_dir = state_home / "dotfiles-autosync" / "holds"
+sig_env = dict(os.environ)
+sig_env.update(
+    FAKE_AGY_RECORD=str(record),
+    FAKE_AGY_SCENARIO="spawn_child",
+    FAKE_CHILD_PID_FILE=str(child_pid_file),
+    PATH=f"{bin_dir}{os.pathsep}{os.environ['PATH']}",
+    XDG_STATE_HOME=str(state_home),
+)
+proc = subprocess.Popen(
+    [sys.executable, runner, "--prompt-file", str(prompt_file), "--cwd", str(cwd),
+     "--model", "gemini-4-carbon-high", "--mode", "plan",
+     "--work-dir", str(work), "--run-id", "sigterm-tree"],
+    env=sig_env, text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE, cwd=str(cwd),
+)
+pid_file = work / "agy-sigterm-tree-pid"
+child_pid = None
+try:
+    deadline = time.monotonic() + 15
+    while time.monotonic() < deadline:
+        if pid_file.exists() and child_pid_file.exists() and list(holds_dir.glob("*.hold")):
+            break
+        time.sleep(0.05)
+    check("spawn_child test setup ready",
+          pid_file.exists() and child_pid_file.exists() and bool(list(holds_dir.glob("*.hold"))),
+          (pid_file.exists(), child_pid_file.exists(), list(holds_dir.glob("*.hold"))))
+    helper_pid = int(pid_file.read_text().strip())
+    child_pid = int(child_pid_file.read_text().strip())
+    os.kill(helper_pid, signal.SIGTERM)
+    out_text, err_text = proc.communicate(timeout=30)
+    lines = out_text.strip().splitlines()
+    check("sigterm helper returns EXIT 4",
+          proc.returncode == 4 and len(lines) == 1
+          and json.loads(lines[0])["wait_status"] == "completed"
+          and json.loads(lines[0])["done"]["exit"] == 4, (proc.returncode, out_text, err_text))
+    def child_alive(pid):
+        try:
+            os.kill(pid, 0)
+        except ProcessLookupError:
+            return False
+        stat_path = Path(f"/proc/{pid}/stat")
+        if stat_path.exists():
+            parts = stat_path.read_text().split()
+            if len(parts) > 2 and parts[2] == "Z":
+                return False
+        return True
+    gone_deadline = time.monotonic() + 5
+    while time.monotonic() < gone_deadline and child_alive(child_pid):
+        time.sleep(0.05)
+    check("spawned child terminated on helper SIGTERM", not child_alive(child_pid), child_pid)
+    check("hold file removed on helper SIGTERM", not list(holds_dir.glob("*.hold")),
+          list(holds_dir.glob("*.hold")))
+finally:
+    if child_pid is not None:
+        try:
+            os.kill(child_pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+    if proc.poll() is None:
+        proc.kill()
+        proc.wait()
+
+# 18. rpc_error credentials are redacted in run.log, state.txt, stderr, and JSON run.failure.
+code, s = run("secret-redact", scenario="rpc_error_secret")
+secrets = ("sk-secret-123", "secret-456", "secret-789", "tok-111", "sec-222", "pw-333")
+run_log_text = Path(s["artifacts"]["RUN_LOG_FILE"]).read_text()
+state_text = Path(s["artifacts"]["STATE_FILE"]).read_text()
+stderr_text = Path(s["artifacts"]["STDERR_FILE"]).read_text()
+failure_text = s["run"]["failure"] or ""
+check("rpc_error credentials redacted everywhere",
+      code == 4
+      and "[redacted]" in failure_text
+      and "[redacted]" in run_log_text
+      and "[redacted]" in state_text
+      and all(secret not in blob
+              for secret in secrets
+              for blob in (failure_text, run_log_text, state_text, stderr_text)),
+      (failure_text, run_log_text, state_text))
+
+# 19. Leading dash in --model / --run-id and CLIs inside --cwd are rejected before launch.
+base_env = dict(os.environ, FAKE_AGY_RECORD=str(record),
+                PATH=f"{bin_dir}{os.pathsep}{os.environ['PATH']}",
+                XDG_STATE_HOME=str(root / "state"))
+p = subprocess.run([sys.executable, runner, "--prompt-file", str(prompt_file), "--cwd", str(cwd),
+                    "--model=-foo", "--mode", "plan", "--work-dir", str(work),
+                    "--run-id=dash-model"], env=base_env, text=True, capture_output=True,
+                   timeout=60, cwd=str(cwd))
+s = json.loads(p.stdout.strip())
+check("leading dash --model=-foo rejected by validation",
+      p.returncode == 2 and s["wait_status"] == "invocation_error"
+      and "--model must match" in s.get("error", ""), (p.returncode, s))
+p = subprocess.run([sys.executable, runner, "--prompt-file", str(prompt_file), "--cwd", str(cwd),
+                    "--model=gemini-4-carbon-high", "--mode", "plan", "--work-dir", str(work),
+                    "--run-id=-bad"], env=base_env, text=True, capture_output=True,
+                   timeout=60, cwd=str(cwd))
+s = json.loads(p.stdout.strip())
+check("leading dash --run-id=-bad rejected by validation",
+      p.returncode == 2 and s["wait_status"] == "invocation_error"
+      and "--run-id must match" in s.get("error", ""), (p.returncode, s))
+
+cwd_bin = cwd / "bin"
+cwd_bin.mkdir()
+cwd_agy = cwd_bin / "agy"
+cwd_agy.write_text("#!/bin/sh\nexit 0\n")
+cwd_agy.chmod(0o700)
+code, s = run("cli-in-cwd", path=str(cwd_bin))
+check("CLI inside --cwd rejected",
+      code == 5 and s["wait_status"] == "invocation_error", s)
+
+cwd_link_bin = cwd / "link-bin"
+cwd_link_bin.mkdir()
+(cwd_link_bin / "agy").symlink_to(fake)
+code, s = run("cli-symlink-in-cwd", path=str(cwd_link_bin))
+check("symlink inside --cwd pointing outside rejected",
+      code == 5 and s["wait_status"] == "invocation_error", s)
+
+ext_link_bin = root / "ext-link-bin"
+ext_link_bin.mkdir()
+(ext_link_bin / "agy").symlink_to(cwd_agy)
+code, s = run("cli-symlink-into-cwd", path=str(ext_link_bin))
+check("symlink outside --cwd pointing inside --cwd rejected",
+      code == 5 and s["wait_status"] == "invocation_error", s)
+
 print("ALL PASS")
 PY
