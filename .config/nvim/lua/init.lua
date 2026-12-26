@@ -26,7 +26,6 @@ require('lazy').setup({
     "b0o/incline.nvim",
     dependencies = { "SmiteshP/nvim-navic", "nvim-tree/nvim-web-devicons" },
     config = function()
-      local helpers = require 'incline.helpers'
       local navic = require 'nvim-navic'
       local devicons = require 'nvim-web-devicons'
       require('incline').setup {
@@ -107,7 +106,7 @@ require('lazy').setup({
     "WhoIsSethDaniel/mason-tool-installer.nvim",
     dependencies = { "williamboman/mason.nvim" },
     opts = {
-      ensure_installed = { "goimports", "gofumpt", "stylua", "prettierd", "shfmt", "ruff" },
+      ensure_installed = { "goimports", "stylua", "prettierd", "shfmt" },
     },
   },
 
@@ -157,6 +156,7 @@ require('lazy').setup({
   {
     'nvim-telescope/telescope-fzf-native.nvim',
     build = 'make',
+    dependencies = { 'nvim-telescope/telescope.nvim' },
     config = function()
       require('telescope').load_extension('fzf')
     end
@@ -323,7 +323,7 @@ require('lazy').setup({
           { "commands",                  ":lua require('telescope.builtin').commands()" },
           { "command history",           ":lua require('telescope.builtin').command_history()" },
           { "registers (A-e)",           ":lua require('telescope.builtin').registers()" },
-          { "colorshceme",               ":lua require('telescope.builtin').colorscheme()",    1 },
+          { "colorscheme",               ":lua require('telescope.builtin').colorscheme()",    1 },
           { "vim options",               ":lua require('telescope.builtin').vim_options()" },
           { "keymaps",                   ":lua require('telescope.builtin').keymaps()" },
           { "buffers",                   ":Telescope buffers" },
@@ -376,8 +376,10 @@ require('lazy').setup({
           file_browser = {
             hijack_netrw = true
           },
-          media_files = {
-            find_cmd = 'rg'
+          ["ui-select"] = {
+            require("telescope.themes").get_dropdown {
+              initial_mode = "normal",
+            }
           },
         }
       }
@@ -386,16 +388,8 @@ require('lazy').setup({
   },
   {
     'nvim-telescope/telescope-ui-select.nvim',
+    dependencies = { 'nvim-telescope/telescope.nvim' },
     config = function()
-      require("telescope").setup {
-        extensions = {
-          ["ui-select"] = {
-            require("telescope.themes").get_dropdown {
-              initial_mode = "normal",
-            }
-          }
-        }
-      }
       require("telescope").load_extension("ui-select")
     end
   },
@@ -416,13 +410,6 @@ require('lazy').setup({
         { noremap = true, silent = true })
     end,
     dependencies = { 'nvim-telescope/telescope.nvim' }
-  },
-  {
-    'nvim-telescope/telescope-github.nvim',
-    config = function()
-      require('telescope').load_extension('gh')
-    end,
-    dependencies = { 'nvim-lua/plenary.nvim', 'nvim-telescope/telescope.nvim' }
   },
   {
     'petertriho/nvim-scrollbar',
@@ -610,33 +597,6 @@ require('lazy').setup({
     }
   },
   {
-    'hrsh7th/nvim-cmp',
-    event = 'CmdlineEnter',
-    dependencies = {
-      'hrsh7th/cmp-cmdline',
-      'hrsh7th/cmp-path',
-      'hrsh7th/cmp-buffer',
-    },
-    config = function()
-      local cmp = require('cmp')
-      cmp.setup.cmdline({ '/', '?' }, {
-        mapping = cmp.mapping.preset.cmdline(),
-        sources = {
-          { name = 'buffer' }
-        }
-      })
-      cmp.setup.cmdline(':', {
-        mapping = cmp.mapping.preset.cmdline(),
-        sources = cmp.config.sources({
-          { name = 'path' }
-        }, {
-          { name = 'cmdline' }
-        })
-      })
-    end
-  },
-  { 'rust-lang/rust.vim',            lazy = true, ft = { 'rust' } },
-  {
     'cordx56/rustowl',
     version = '*',
     lazy = true,
@@ -675,38 +635,6 @@ require('lazy').setup({
   },
 
   {
-    "mfussenegger/nvim-dap",
-    dependencies = { "nvim-neotest/nvim-nio" },
-  },
-  {
-    "rcarriga/nvim-dap-ui",
-    dependencies = { "mfussenegger/nvim-dap", "nvim-neotest/nvim-nio" },
-    config = function()
-      local dap = require("dap")
-      local dapui = require("dapui")
-      dapui.setup({})
-      dap.listeners.before.attach.dapui_config           = function() dapui.open() end
-      dap.listeners.before.launch.dapui_config           = function() dapui.open() end
-      dap.listeners.before.event_terminated.dapui_config = function() dapui.close() end
-      dap.listeners.before.event_exited.dapui_config     = function() dapui.close() end
-    end,
-  },
-  {
-    "theHamsta/nvim-dap-virtual-text",
-    dependencies = { "mfussenegger/nvim-dap" },
-    config = function()
-      require("nvim-dap-virtual-text").setup({})
-    end,
-  },
-  {
-    "jay-babu/mason-nvim-dap.nvim",
-    dependencies = { "williamboman/mason.nvim", "mfussenegger/nvim-dap" },
-    opts = {
-      ensure_installed = {},
-    },
-  },
-
-  {
     "shellRaining/hlchunk.nvim",
     event = { "BufReadPre", "BufNewFile" },
     config = function()
@@ -740,17 +668,6 @@ require('lazy').setup({
       vim.api.nvim_set_keymap('n', 'g#', [[g#<Cmd>lua require('hlslens').start()<CR>]], kopts)
     end
   },
-  -- {
-  --   dir = '~/ghq/github.com/coil398/mrubuftab.nvim',
-  --   dev = true,
-  --   config = function()
-  --     require("mrubuftab").setup()
-  --       -- <S-l>: 直前のバッファ（履歴の2番目）へ移動。 3<S-l> で3番目の履歴へ移動。
-  --       vim.keymap.set("n", "<S-l>", "<Cmd>MruNext<CR>", { desc = "MRU Next" })
-  --       -- <S-h>: 一番古いバッファ（履歴の末尾）へ移動。
-  --       vim.keymap.set("n", "<S-h>", "<Cmd>MruPrev<CR>", { desc = "MRU Prev" })
-  --   end
-  -- }
 
   {
     "coil398/diagnostics_quickfix",
