@@ -317,7 +317,7 @@ Claude native入口、submoduleのSkill、`.system`、インストール済み�
 
 ### 変更したときの反映
 
-全runtimeの配布と検証には`bash etc/sync-all.sh`を唯一の入口として使う。このscriptは`etc/link.sh`の全体モードを実行し、`claude` CLIがある場合はClaudeのuser-scope MCPを同期し、Cursor、Antigravity、OpenCode、Devin、Antigravity設定の`--check`を実行し、`etc/check-shared-drift.sh`を実行する。また、配布前後の追跡差分と未追跡file一覧を比較し、repository内のfileが再生成されたか検出する。各段階の結果を`OK`、`FAIL`、`SKIP`で記録し、失敗後も後続段階を続ける。`SYNC-ALL: COMPLETE`とexit code 0は全段階の成功、`SYNC-ALL: INCOMPLETE`とexit code 1は1つ以上の失敗、`SYNC-ALL: PARTIAL`とexit code 3は失敗がなく1つ以上の段階がskipされたことを示す。任意のprivate skills（`etc/sync-private-skills.sh`）、gemini-task-mcp（`etc/sync-gemini-task-mcp.sh`）の同期はこの入口の対象外とする。`etc/link.sh`の部分モードは指定された範囲だけを配布する。原本を変更した直後の初回実行では生成物が書き換わるため`generated-diff-check`が`FAIL`となり`INCOMPLETE`を返す。再生成された差分を確認してcommitした後に再実行し、`COMPLETE`を確認する。
+全runtimeの配布と検証には`bash etc/sync-all.sh`を唯一の入口として使う。このscriptは`etc/link.sh`の全体モードを実行し、Zshプラグイン配置（`etc/sync-zsh-plugins.sh`）と、`nvim`・`lazy.nvim`導入済み環境でのNeovim旧プラグイン掃除（`nvim --headless "+Lazy! clean" +qa`）を行い、`claude` CLIがある場合はClaudeのuser-scope MCPを同期し、Cursor、Antigravity、OpenCode、Devin、Antigravity設定の`--check`を実行し、`etc/check-shared-drift.sh`を実行する。また、配布前後の追跡差分と未追跡file一覧を比較し、repository内のfileが再生成されたか検出する。各段階の結果を`OK`、`FAIL`、`SKIP`で記録し、失敗後も後続段階を続ける。`SYNC-ALL: COMPLETE`とexit code 0は全段階の成功、`SYNC-ALL: INCOMPLETE`とexit code 1は1つ以上の失敗、`SYNC-ALL: PARTIAL`とexit code 3は失敗がなく1つ以上の段階がskipされたことを示す。任意のprivate skills（`etc/sync-private-skills.sh`）、gemini-task-mcp（`etc/sync-gemini-task-mcp.sh`）の同期はこの入口の対象外とする。`etc/link.sh`の部分モードは指定された範囲だけを配布する。原本を変更した直後の初回実行では生成物が書き換わるため`generated-diff-check`が`FAIL`となり`INCOMPLETE`を返す。再生成された差分を確認してcommitした後に再実行し、`COMPLETE`を確認する。
 
 | 変えたもの | 編集する原本 | 反映 |
 |---|---|---|

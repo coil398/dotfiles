@@ -55,6 +55,18 @@ else
 fi
 
 run_step full-deployment bash "$DOT_DIR/etc/link.sh"
+run_step zsh-plugins sh "$DOT_DIR/etc/sync-zsh-plugins.sh"
+
+nvim_lazy_dir="${XDG_DATA_HOME:-$HOME/.local/share}/nvim/lazy/lazy.nvim"
+if ! command -v nvim >/dev/null 2>&1; then
+    printf '[sync-all] START: nvim-lazy-clean\n'
+    record nvim-lazy-clean SKIP 'nvim not found'
+elif [[ ! -d $nvim_lazy_dir ]]; then
+    printf '[sync-all] START: nvim-lazy-clean\n'
+    record nvim-lazy-clean SKIP 'lazy.nvim not installed'
+else
+    run_step nvim-lazy-clean nvim --headless "+Lazy! clean" +qa
+fi
 
 if ! command -v claude >/dev/null 2>&1; then
     printf '[sync-all] START: claude-mcp\n'

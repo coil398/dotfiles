@@ -14,7 +14,10 @@ bash install.sh
 # シンボリックリンクの再展開のみ
 sh etc/link.sh
 
-# 既存環境への Zsh プラグイン配置
+# 全 runtime 配布・検証（Zsh プラグイン配置・Neovim 旧プラグイン掃除を含む）
+bash etc/sync-all.sh
+
+# 既存環境への Zsh プラグイン配置のみ
 sh ~/dotfiles/etc/sync-zsh-plugins.sh
 ```
 
@@ -95,7 +98,7 @@ dotfiles/
 | `etc/link.sh` | `$HOME/dotfiles/.??*` を `$HOME/` に symlink。`.claude/` / `.codex/` は個別にリンク。`.mcp.json` は除外 |
 | `etc/link.sh --global-instructions-only` | 共通指示だけを各 runtime の global 配置先へ反映 |
 | `etc/link.sh --ai-runtimes-only` | Codex/Cursor/Grok/共通指示/Gemini/Devin/DeepSeek Harnessを配布。WSLからはWindows Claudeのglobal entryと共通skillも配布するが、WSL側Claude native設定とOpenCode生成は対象外 |
-| `etc/sync-all.sh` | 全runtimeを配布して既存の照合を実行。最終行が `SYNC-ALL: COMPLETE` のときだけ全runtime反映済み。`link.sh` の部分モードは部分配布 |
+| `etc/sync-all.sh` | 全runtimeの配布、Zsh プラグイン配置（`etc/sync-zsh-plugins.sh`）、Neovim 旧プラグイン掃除（`nvim --headless "+Lazy! clean" +qa`）、既存の照合を実行。最終行が `SYNC-ALL: COMPLETE` のときだけ全runtime反映済み。`link.sh` の部分モードは部分配布 |
 | `etc/set.sh` | OS 判定、GNOME Terminal カラー設定、ディレクトリ構成の整理 |
 | `etc/sync-zsh-plugins.sh` | `zsh-autosuggestions` / `zsh-syntax-highlighting` を配置（既存環境移行・個別更新用） |
 | `etc/load.sh` | OS 判定 (`is_osx`, `is_linux`)、テキスト操作、出力ヘルパー等のシェル関数 |
