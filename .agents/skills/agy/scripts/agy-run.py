@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""Delegate one prompt to agy over ACP and print a one-line JSON summary.
+"""Delegate one prompt over ACP and print a one-line JSON summary.
 
 The runner validates inputs, reserves per-run artifacts, starts a detached
 supervisor worker that runs agy-acp-run.py, and blocks until the worker
-publishes ``agy-<RUN_ID>-done``.  See ../references/runner.md for the contract.
+publishes ``<provider>-<RUN_ID>-done``.  See ../references/runner.md for the
+contract.
 """
 
 from __future__ import annotations
@@ -28,9 +29,17 @@ MAX_WAIT_SECONDS = 10800
 POLL_SECONDS = 0.5
 RUN_ID_RE = re.compile(r"[A-Za-z0-9._-]+\Z")
 MODEL_RE = re.compile(r"[A-Za-z0-9._-]+\Z")
+OPENCODE_MODEL_RE = re.compile(r"[A-Za-z0-9._:/-]+\Z")
 SESSION_ID_RE = re.compile(r"[A-Za-z0-9._-]+\Z")
+PROVIDERS = ("agy", "claude", "devin", "opencode")
 MODES = ("plan", "auto", "default")
-EFFORTS = ("low", "medium", "high", "xhigh", "max")
+PROVIDER_MODE_MAP = {
+    "agy": {"plan": "plan", "auto": "auto"},
+    "claude": {"plan": "plan", "auto": "auto", "default": "default"},
+    "devin": {"plan": "plan", "auto": "bypass"},
+    "opencode": {"plan": "plan", "auto": "build"},
+}
+EFFORTS = ("low", "medium", "high", "xhigh", "max", "default")
 CLAUDE_ACP_PACKAGE = "@agentclientprotocol/claude-agent-acp"
 CLAUDE_ACP_VERSION = "0.113.0"
 HELPER = Path(__file__).resolve().with_name("agy-acp-run.py")
@@ -60,6 +69,26 @@ def claude_runner_delegation_prefix(mode: str) -> str:
 この依頼では、あなた自身が回答・実装を完了してください。
 - Agent tool・サブエージェント・Task を起動しないでください。
 - codex・agy・claude など別 AI CLI を起動する Skill を使わないでください。
+- ai-ltm を含む記憶の recall を開始しないでください。
+- commit・push・外部送信・本番操作をしないでください。
+- {mode_instruction}
+- 自分の変更の確認（テスト・ビルド・lint など完了条件に含まれるもの）は、完了まで実行して結果を見てください。
+- 親が監視する長時間の処理（パイプラインの試走、外部ジョブ、常駐プロセスなど完了条件に含まれないもの）は、起動を確認したら返り、sleep・poll・wait で監視しないでください。
+- 大きなログや出力は全体を読まず、必要な行だけ確認してください。
+
+--- runner からの依頼 ---
+"""
+
+
+def generic_runner_delegation_prefix(mode: str) -> str:
+    mode_instruction = (
+        "plan mode のため workspace のファイルを編集せず、回答を本文で返してください。"
+        if mode == "plan" else
+        "依頼で指定された範囲のファイルだけを編集し、commit・push・stage はしないでください。"
+    )
+    return f"""【runner から委譲された実行者としての実行条件】
+この依頼では、あなた自身が回答・実装を完了してください。
+- 別の AI CLI・サブエージェント・Task を起動しないでください。
 - ai-ltm を含む記憶の recall を開始しないでください。
 - commit・push・外部送信・本番操作をしないでください。
 - {mode_instruction}
@@ -153,17 +182,17 @@ def json_value(text, default):
         return default
 
 
-def resolve_agy() -> str:
-    command = shutil.which("agy")
+def resolve_cli(name: str) -> str:
+    command = shutil.which(name)
     if not command:
-        raise RunnerError("agy CLI was not found on PATH", EXIT_AGY_MISSING)
+        raise RunnerError(f"{name} CLI was not found on PATH", EXIT_AGY_MISSING)
     path = Path(command)
     if not path.is_absolute():
-        raise RunnerError("resolved agy CLI path must be absolute", EXIT_AGY_MISSING)
+        raise RunnerError(f"resolved {name} CLI path must be absolute", EXIT_AGY_MISSING)
     resolved = path.resolve()
     current = Path.cwd().resolve()
     if resolved == current or current in resolved.parents:
-        raise RunnerError("resolved agy CLI path must not be inside the current working directory",
+        raise RunnerError(f"resolved {name} CLI path must not be inside the current working directory",
                           EXIT_AGY_MISSING)
     return str(resolved)
 
@@ -180,28 +209,13 @@ def agy_shared_skills_dirs() -> list[str]:
     return roots
 
 
-def resolve_npx() -> str:
-    command = shutil.which("npx")
-    if not command:
-        raise RunnerError("npx CLI was not found on PATH", EXIT_AGY_MISSING)
-    path = Path(command)
-    if not path.is_absolute():
-        raise RunnerError("resolved npx CLI path must be absolute", EXIT_AGY_MISSING)
-    resolved = path.resolve()
-    current = Path.cwd().resolve()
-    if resolved == current or current in resolved.parents:
-        raise RunnerError("resolved npx CLI path must not be inside the current working directory",
-                          EXIT_AGY_MISSING)
-    return str(resolved)
-
-
 def parse_args(argv=None):
-    parser = argparse.ArgumentParser(description="Delegate one prompt to agy over ACP.")
+    parser = argparse.ArgumentParser(description="Delegate one prompt over ACP.")
     prompt = parser.add_mutually_exclusive_group(required=True)
     prompt.add_argument("--prompt-file", type=Path)
     prompt.add_argument("--prompt")
     parser.add_argument("--cwd", required=True, type=Path)
-    parser.add_argument("--provider", choices=("agy", "claude"), default="agy")
+    parser.add_argument("--provider", choices=PROVIDERS, default="agy")
     parser.add_argument("--model", required=True)
     parser.add_argument("--mode", required=True, choices=MODES)
     parser.add_argument("--effort", choices=EFFORTS)
@@ -209,7 +223,7 @@ def parse_args(argv=None):
     parser.add_argument("--run-id", required=True)
     parser.add_argument("--session-file", type=Path)
     parser.add_argument("--_worker", action="store_true", help=argparse.SUPPRESS)
-    parser.add_argument("--_provider", dest="provider", choices=("agy", "claude"),
+    parser.add_argument("--_provider", dest="provider", choices=PROVIDERS,
                         default=argparse.SUPPRESS, help=argparse.SUPPRESS)
     parser.add_argument("--_acp-cmd", dest="acp_cmd", default=None, help=argparse.SUPPRESS)
     parser.add_argument("--_resume-session-id", dest="resume_session_id", help=argparse.SUPPRESS)
@@ -217,16 +231,21 @@ def parse_args(argv=None):
 
 
 def validate(args) -> tuple[str, str]:
-    if args.provider == "agy" and args.mode == "default":
-        raise RunnerError("--mode default is only supported when --provider claude")
+    if args.mode not in PROVIDER_MODE_MAP[args.provider]:
+        raise RunnerError(f"--mode {args.mode} is not supported when --provider {args.provider}")
     if args.provider == "claude":
         if args.effort is None:
             raise RunnerError("--effort is required when --provider claude")
-    elif args.effort is not None:
-        raise RunnerError("--effort is only supported when --provider claude")
+        if args.effort == "default":
+            raise RunnerError("--effort default is not supported when --provider claude")
+    elif args.provider in ("agy", "devin") and args.effort is not None:
+        raise RunnerError(f"--effort is not supported when --provider {args.provider}")
     if not RUN_ID_RE.fullmatch(args.run_id):
         raise RunnerError("--run-id must match [A-Za-z0-9._-]+")
-    if not MODEL_RE.fullmatch(args.model):
+    if args.provider == "opencode":
+        if not OPENCODE_MODEL_RE.fullmatch(args.model):
+            raise RunnerError("--model must match [A-Za-z0-9._:/-]+")
+    elif not MODEL_RE.fullmatch(args.model):
         raise RunnerError("--model must match [A-Za-z0-9._-]+")
     for label, path in (("--cwd", args.cwd), ("--work-dir", args.work_dir),
                         ("--session-file", args.session_file)):
@@ -245,7 +264,7 @@ def validate(args) -> tuple[str, str]:
     return str(args.cwd.resolve()), prompt
 
 
-def session_info(session_file: Path | None, cwd: str, mode: str):
+def session_info(session_file: Path | None, cwd: str, mode: str, provider: str):
     """Return (resume_session_id, meta_path, is_new)."""
     if session_file is None:
         return None, None, False
@@ -265,18 +284,23 @@ def session_info(session_file: Path | None, cwd: str, mode: str):
         key, sep, value = line.partition("=")
         if sep:
             recorded[key] = value
-    if recorded.get("CWD") != cwd or recorded.get("MODE") != mode:
-        raise RunnerError("SESSION_META CWD/MODE do not match this run: "
-                          f"recorded CWD={recorded.get('CWD')} MODE={recorded.get('MODE')}")
+    recorded_provider = recorded.get("PROVIDER")
+    if (recorded.get("CWD") != cwd or recorded.get("MODE") != mode
+            or recorded_provider not in (None, provider)):
+        raise RunnerError("SESSION_META CWD/MODE/PROVIDER do not match this run: "
+                          f"recorded CWD={recorded.get('CWD')} MODE={recorded.get('MODE')} "
+                          f"PROVIDER={recorded_provider}")
     return lines[0], meta, False
 
 
-def publish_session(session_file: Path, meta: Path, session_id: str, cwd: str, mode: str) -> None:
+def publish_session(session_file: Path, meta: Path, session_id: str, cwd: str, mode: str,
+                    provider: str) -> None:
     """Publish the session id and metadata without replacing existing files."""
     temps = []
     linked = []
     try:
-        for final, content in ((meta, f"CWD={cwd}\nMODE={mode}\n"), (session_file, f"{session_id}\n")):
+        for final, content in ((meta, f"CWD={cwd}\nMODE={mode}\nPROVIDER={provider}\n"),
+                               (session_file, f"{session_id}\n")):
             temp = final.with_name(f".{final.name}.{os.getpid()}.tmp")
             write_exclusive(temp, content)
             temps.append((temp, final))
@@ -338,7 +362,8 @@ def worker(args) -> int:
             if session_id and SESSION_ID_RE.fullmatch(session_id):
                 meta = args.session_file.with_name(args.session_file.name + ".meta")
                 try:
-                    publish_session(args.session_file, meta, session_id, cwd, args.mode)
+                    publish_session(args.session_file, meta, session_id, cwd, args.mode,
+                                    args.provider)
                 except OSError as exc:
                     append_text(paths["STDERR_FILE"], f"agy worker: session save failed: {exc}\n")
                     if exit_code == 0:
@@ -365,8 +390,9 @@ def summary(args, paths, exit_code, wait_status, error=None, include_artifacts=T
         model_match = "match"
     else:
         model_match = "mismatch"
-    mode_match = ("unavailable" if observed_mode == "unavailable"
-                  else "match" if observed_mode == args.mode else "mismatch")
+    expected_mode = PROVIDER_MODE_MAP[args.provider].get(args.mode)
+    mode_match = ("unavailable" if observed_mode == "unavailable" or expected_mode is None
+                  else "match" if observed_mode == expected_mode else "mismatch")
     permissions = json_value(state.get("PERMISSION_REJECTED"), [])
     final_body = None
     if paths and include_artifacts:
@@ -385,13 +411,15 @@ def summary(args, paths, exit_code, wait_status, error=None, include_artifacts=T
         warnings.append("mode_mismatch")
     result = {
         "EXIT": exit_code,
+        "PROVIDER": args.provider,
         "session_id": state.get("SESSION_ID"),
         "REQUESTED_MODEL": args.model,
         "REQUESTED_MODE": args.mode,
         "OBSERVED_MODEL": observed_model,
         "OBSERVED_THOUGHT_LEVEL": observed_level,
         "OBSERVED_MODE": observed_mode,
-        "OBSERVED_SOURCE": "acp.session/update.config_option_update",
+        "OBSERVED_SOURCE": ("acp.session/update.config_option_update"
+                            if args.provider == "agy" else "acp.session/set_config_option"),
         "MODEL_MATCH_STATUS": model_match,
         "MODE_MATCH_STATUS": mode_match,
         "OBSERVED_CWD": str(args.cwd),
@@ -432,9 +460,10 @@ def summary(args, paths, exit_code, wait_status, error=None, include_artifacts=T
         result["SESSION_META"] = str(args.session_file.with_name(args.session_file.name + ".meta"))
     if error:
         result["error"] = error
-    if args.provider == "claude":
+    if (args.provider == "claude"
+            or (args.provider == "opencode"
+                and (args.effort is not None or "OBSERVED_EFFORT" in state))):
         result["OBSERVED_EFFORT"] = state.get("OBSERVED_EFFORT", "unavailable")
-        result["OBSERVED_SOURCE"] = "acp.session/set_config_option"
     print(json.dumps(result, ensure_ascii=False))
     return exit_code
 
@@ -474,15 +503,18 @@ def main(argv=None) -> int:
             meta = args.session_file.with_name(args.session_file.name + ".meta")
             if {args.session_file, meta} & set(paths.values()):
                 raise RunnerError("SESSION_FILE paths collide with RUN_ID artifacts")
-        resume_id, _meta, _is_new = session_info(args.session_file, cwd, args.mode)
+        resume_id, _meta, _is_new = session_info(args.session_file, cwd, args.mode, args.provider)
         if args.provider == "agy":
-            acp_cmd = [resolve_agy(), "acp"]
+            acp_cmd = [resolve_cli("agy"), "acp"]
             for skills_dir in agy_shared_skills_dirs():
                 acp_cmd.extend(["--add-dir", skills_dir])
+            prefix = RUNNER_DELEGATION_PREFIX
+        elif args.provider == "claude":
+            acp_cmd = [resolve_cli("npx"), "-y", f"{CLAUDE_ACP_PACKAGE}@{CLAUDE_ACP_VERSION}"]
+            prefix = claude_runner_delegation_prefix(args.mode)
         else:
-            acp_cmd = [resolve_npx(), "-y", f"{CLAUDE_ACP_PACKAGE}@{CLAUDE_ACP_VERSION}"]
-        prefix = (RUNNER_DELEGATION_PREFIX if args.provider == "agy"
-                  else claude_runner_delegation_prefix(args.mode))
+            acp_cmd = [resolve_cli(args.provider), "acp"]
+            prefix = generic_runner_delegation_prefix(args.mode)
         write_exclusive(paths["PROMPT_FILE"], prefix + prompt)
         write_exclusive(paths["STDERR_FILE"], "")
         write_exclusive(paths["RUN_LOG_FILE"], "")

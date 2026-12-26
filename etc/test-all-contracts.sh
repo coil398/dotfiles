@@ -14,6 +14,8 @@
 # --full の追加対象:
 #   - test-init.sh                  : 初期化の必須失敗伝播と任意同期の隔離 fixture
 #   - test-codex-config.sh           : Codex config generator の隔離 fixture
+#   - test-codex-app-run.sh          : Codex app-server runner の隔離 fixture
+#   - test-agy-run.sh                : 統一 ACP runner（agy/claude/devin/opencode）の隔離 fixture
 #   - test-codex-native-sync-hook.py : 生成された Codex PostToolUse sync hook の隔離 fixture
 #   - test-sync-hooks.sh             : Claude PostToolUse sync hook の入力判定と結果通知の隔離 fixture
 #   - test-foreign-ssot-guard.sh     : foreign-ssot-guard の project identity と cache 更新の隔離 fixture
@@ -146,6 +148,7 @@ if [ "$FULL" = "1" ]; then
   run_full_target "test-init.sh (private fixture)" bash "${SCRIPT_DIR}/test-init.sh"
   run_full_target "test-codex-config.sh (private fixture)" env TOML_PYTHON="$toml_python" bash "${SCRIPT_DIR}/test-codex-config.sh"
   run_full_target "test-codex-app-run.sh (fake app-server and blocking runner)" bash "${SCRIPT_DIR}/test-codex-app-run.sh"
+  run_full_target "test-agy-run.sh (fake ACP providers)" bash "${SCRIPT_DIR}/test-agy-run.sh"
   run_full_target "test-codex-native-sync-hook.py (private fixture)" env PYTHONDONTWRITEBYTECODE=1 "$toml_python" "${SCRIPT_DIR}/test-codex-native-sync-hook.py"
   run_full_target "test-sync-hooks.sh (private fixture)" bash "${SCRIPT_DIR}/test-sync-hooks.sh"
   run_full_target "test-foreign-ssot-guard.sh (private fixture)" bash "${SCRIPT_DIR}/test-foreign-ssot-guard.sh"

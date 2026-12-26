@@ -14,6 +14,27 @@ opencode run --agent <name> 'task'
 
 - `--share` でセッション共有、`--title` で名前付け、`-f/--file` で添付
 
+## ACP 委譲
+
+ACP 委譲には統一 ACP runner（`~/.agents/skills/agy/scripts/agy-run.py --provider opencode`）を使います。仕様詳細は [agy/references/runner.md](../../agy/references/runner.md) を参照してください。
+
+```bash
+python3 ~/.agents/skills/agy/scripts/agy-run.py \
+  --provider opencode \
+  --prompt-file /absolute/path/prompt.md \
+  --cwd /absolute/path/repository \
+  --model anthropic/claude-fable-5 \
+  --effort high \
+  --mode plan \
+  --work-dir /absolute/path/work-dir \
+  --run-id opencode-001
+```
+
+- `--model` は `provider/model:tag` 形式を含む `[A-Za-z0-9._:/-]+` を受け付けます（例 `ollama-cloud/gpt-oss:120b`）。
+- `--mode plan` は ACP 側 `plan`、`--mode auto` は ACP 側 `build` へ変換されます（`default` mode は指定不可）。
+- `--effort` は任意です（`low|medium|high|xhigh|max|default`。省略時は `effort` の `set_config_option` を送りません）。
+- runner が `ACP_BACKEND` を環境から除去し、`DOTFILES_AUTOSYNC_SKIP=1` と `JEV_HOOKS_MODE=off` を設定します。
+
 ## 常駐サーバ（複数委譲の集約）
 
 ```bash

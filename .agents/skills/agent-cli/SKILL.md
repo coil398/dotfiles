@@ -32,12 +32,12 @@ description: >-
 
 | CLI | reference | 非対話の入口 |
 |---|---|---|
-| Devin | [references/devin.md](references/devin.md) | `devin -p` / `devin acp`（ACP） |
+| Devin | [references/devin.md](references/devin.md) | `agy-run.py --provider devin` / `devin -p` |
 | Codex | [references/codex.md](references/codex.md) | `codex exec` |
-| agy (Antigravity) | [agy Skill](../agy/SKILL.md) | `agy acp` |
+| agy (Antigravity) | [agy Skill](../agy/SKILL.md) | `agy-run.py --provider agy` |
 | Claude Code | [references/claude.md](references/claude.md) | `claude -p` |
 | Cursor | [references/cursor-agent.md](references/cursor-agent.md) | `cursor-agent -p` |
-| OpenCode | [references/opencode.md](references/opencode.md) | `opencode run` / `serve`+`attach` / `acp` |
+| OpenCode | [references/opencode.md](references/opencode.md) | `agy-run.py --provider opencode` / `opencode run` |
 | Gemini | [references/gemini.md](references/gemini.md) | positional `gemini 'task'` |
 | Grok | [references/grok.md](references/grok.md) | `grok -p` |
 | Pi / Oh my Pi / DeepSeek Harness | — | `pi --mode json` / `omp -p --mode json` / `npx -y @deepseek-ai/dsh --profile headless --json` |

@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Run one agy ACP turn for agy-run.py and record its evidence.
+"""Run one ACP turn for agy-run.py and record its evidence.
 
-The helper starts ``agy acp`` with the target directory as its process cwd,
-opens or loads one session, sets the requested model and mode, sends one
-prompt, and writes events, the final response, and key=value state.  Permission
-requests from agy are always rejected; the caller judges the recorded result.
+The helper starts the configured ACP command with the target directory as its
+process cwd, opens or loads one session, sets the requested model/effort/mode,
+sends one prompt, and writes events, the final response, and key=value state.
+Permission requests are always rejected; the caller judges the recorded result.
 """
 
 from __future__ import annotations
@@ -26,6 +26,14 @@ EXIT_OK = 0
 EXIT_TURN_NOT_ENDED = 3
 EXIT_PROTOCOL = 4
 SETUP_TIMEOUT_SECONDS = 120
+PROVIDERS = ("agy", "claude", "devin", "opencode")
+PROVIDER_MODE_MAP = {
+    "agy": {"plan": "plan", "auto": "auto"},
+    "claude": {"plan": "plan", "auto": "auto", "default": "default"},
+    "devin": {"plan": "plan", "auto": "bypass"},
+    "opencode": {"plan": "plan", "auto": "build"},
+}
+EFFORTS = ("low", "medium", "high", "xhigh", "max", "default")
 SESSION_ID_RE = re.compile(r"[A-Za-z0-9._-]+\Z")
 CREDENTIAL_RE = re.compile(r"(?i)(api[_-]?key|token|secret|password|bearer)\S*")
 
@@ -104,6 +112,7 @@ class AcpClient:
             "DOTFILES_AUTOSYNC_SKIP": "1",
             "JEV_HOOKS_MODE": "off",
         })
+        env.pop("ACP_BACKEND", None)
         if provider == "agy" and mode == "auto":
             env["AGY_DELEGATED_BY_RUNNER"] = "1"
         else:
@@ -262,11 +271,11 @@ class AcpClient:
 
 def parse_args(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--provider", required=True, choices=("agy", "claude"))
+    parser.add_argument("--provider", required=True, choices=PROVIDERS)
     parser.add_argument("--acp-command", required=True)
     parser.add_argument("--cwd", required=True)
     parser.add_argument("--model", required=True)
-    parser.add_argument("--effort", choices=("low", "medium", "high", "xhigh", "max"))
+    parser.add_argument("--effort", choices=EFFORTS)
     parser.add_argument("--mode", required=True, choices=("plan", "auto", "default"))
     parser.add_argument("--prompt-file", required=True, type=Path)
     parser.add_argument("--events", required=True, type=Path)
@@ -277,8 +286,15 @@ def parse_args(argv=None):
     parser.add_argument("--run-id", required=True)
     parser.add_argument("--resume-session-id")
     args = parser.parse_args(argv)
-    if args.provider == "agy" and args.mode == "default":
-        parser.error("--mode default is only supported when --provider claude")
+    if args.mode not in PROVIDER_MODE_MAP[args.provider]:
+        parser.error(f"--mode {args.mode} is not supported when --provider {args.provider}")
+    if args.provider == "claude":
+        if args.effort is None:
+            parser.error("--effort is required when --provider claude")
+        if args.effort == "default":
+            parser.error("--effort default is not supported when --provider claude")
+    elif args.provider in ("agy", "devin") and args.effort is not None:
+        parser.error(f"--effort is not supported when --provider {args.provider}")
     return args
 
 
@@ -319,8 +335,18 @@ def run(args, state: State, log: RunLog) -> int:
             client.call("session/set_mode", {"sessionId": session_id, "modeId": args.mode},
                         SETUP_TIMEOUT_SECONDS)
         else:
-            for config_id, value in (("model", args.model), ("effort", args.effort),
-                                     ("mode", args.mode)):
+            effective_mode = PROVIDER_MODE_MAP[args.provider][args.mode]
+            if args.provider == "claude":
+                config_updates = [("model", args.model), ("effort", args.effort),
+                                  ("mode", effective_mode)]
+            elif args.provider == "devin":
+                config_updates = [("model", args.model), ("mode", effective_mode)]
+            else:
+                config_updates = [("model", args.model)]
+                if args.effort is not None:
+                    config_updates.append(("effort", args.effort))
+                config_updates.append(("mode", effective_mode))
+            for config_id, value in config_updates:
                 result = client.call("session/set_config_option", {
                     "sessionId": session_id, "configId": config_id, "value": value,
                 }, SETUP_TIMEOUT_SECONDS)
@@ -356,7 +382,10 @@ def run(args, state: State, log: RunLog) -> int:
             OBSERVED_MODEL=client.observed.get("model", "unavailable"),
             OBSERVED_THOUGHT_LEVEL=client.observed.get("thought_level", "unavailable"),
             **({"OBSERVED_EFFORT": client.observed.get("effort", "unavailable")}
-               if args.provider == "claude" else {}),
+               if (args.provider == "claude"
+                   or (args.provider == "opencode"
+                       and (args.effort is not None or "effort" in client.observed)))
+               else {}),
             OBSERVED_MODE=client.observed.get("mode", "unavailable"),
             TOOL_CALL_COUNT=len(client.tool_calls),
             TOOL_CALL_FAILED_COUNT=failed,

@@ -66,7 +66,7 @@ homeの`~/.agents/`にある個人管理symlinkは維持し、このrepository�
 | 調査・分析・仮説 | [research](.agents/skills/research/SKILL.md)の担当reference |
 | 振り返り | [retro](.agents/skills/retro/SKILL.md)の通常・meta reference |
 | Codex app-serverへの相談・実装委譲 | [codex](.agents/skills/codex/SKILL.md)と[runner.md](.agents/skills/codex/references/runner.md) |
-| agy ACPへの相談・実装委譲 | [agy](.agents/skills/agy/SKILL.md)と[runner.md](.agents/skills/agy/references/runner.md) |
+| 統一ACP runner（agy / claude / devin / opencode）への相談・実装委譲 | [agy](.agents/skills/agy/SKILL.md)と[runner.md](.agents/skills/agy/references/runner.md) |
 | Google Colab VMでの計算実行 | [colab](.agents/skills/colab/SKILL.md)と[runner.md](.agents/skills/colab/references/runner.md) |
 | Codex依頼の用途、入力、実行内容、返却、専門資料 | [用途別カタログ](.agents/skills/codex/references/use-cases.md)。親は該当節と専門資料の実体絶対pathをPROMPTへ渡し、runner経由のCodex自身が読む |
 | PIR²の長期再開と実験 | [handoff.md](.agents/skills/pir2/references/handoff.md)、[experimental.md](.agents/skills/pir2/references/experimental.md) |
@@ -137,7 +137,7 @@ PIR²、IR、debug、epic、review-prは共通レビューへ入力を渡し、�
 
 ### runtime固有の例外
 
-- Claude native: `codex`（共有`codex-run.py`をbackground Bashで起動する入口）、`agy`（共有`agy-run.py`をbackground Bashで起動し、`agy acp`へ相談・実装を委譲する入口）、`deepthink`（共有`deepthink`を読み、Agent toolで熟考の担当を起動する入口）。`deepseek-ops` と `prompt-budget` はClaudeのSkill入口にlinkされず、Claude Codeでは使わない。
+- Claude native: `codex`（共有`codex-run.py`をbackground Bashで起動する入口）、`agy`（共有`agy-run.py`をbackground Bashで起動し、`agy`/`claude`/`devin`/`opencode`のACPへ相談・実装を委譲する入口）、`deepthink`（共有`deepthink`を読み、Agent toolで熟考の担当を起動する入口）。`deepseek-ops` と `prompt-budget` はClaudeのSkill入口にlinkされず、Claude Codeでは使わない。
 - Codexで無効化: 共有`codex`、`agy`。`etc/sync-codex.sh`の`CODEX_EXCLUDED_SHARED_SKILLS`に載せた名前を、生成`config.toml`の`[[skills.config]] enabled = false`で抑止する。`codex`の仕事はCodex内ではnative collaborationで行う。runner経由の子は他のAI CLIを起動できないが、親のCodexは共有`claude` Skillを使える。
 - `deepthink`の手順は共有原本にあり、Cursor入口はCursorのTask指定だけを持つ。`geminify`はagy経由のGemini Heliumで日本語を書き直し、親が原文との意味の照合を行う。共有原本だけでruntime入口を持たない（Claudeは相対symlink）。
 - Cursor入口なし: Cursor固有の起動差分がない共有Skillは`.cursor/skills`に入口を置かず、Cursorは`~/.agents/skills`の共有原本をそのまま読む。共有原本へ読み先を示すだけの入口は作らない。

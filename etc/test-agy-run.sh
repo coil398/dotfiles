@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Contract test for .agents/skills/agy/scripts/agy-run.py using a fake `agy acp`.
-# It never starts the real agy CLI or touches the network.
+# Contract test for .agents/skills/agy/scripts/agy-run.py using fake ACP servers.
+# It never starts real CLIs or touches the network.
 set -euo pipefail
 
 DOT_DIR="$(cd -P "$(dirname "$0")/.." && pwd)"
@@ -156,14 +156,119 @@ for line in sys.stdin:
     out({"jsonrpc": "2.0", "id": message["id"], "result": result})
 ''')
 npx.chmod(0o700)
+
+devin = bin_dir / "devin"
+devin.write_text(r'''#!/usr/bin/env python3
+import json, os, sys
+record = os.environ["FAKE_AGY_RECORD"]
+scenario = os.environ.get("FAKE_DEVIN_SCENARIO", "ok")
+
+def out(message):
+    sys.stdout.write(json.dumps(message) + "\n")
+    sys.stdout.flush()
+
+def note(**values):
+    with open(record, "a") as stream:
+        stream.write(json.dumps(values) + "\n")
+
+assert sys.argv[1:] == ["acp"], sys.argv
+note(event="devin_start", argv=sys.argv[1:], cwd=os.getcwd(),
+     acp_backend=os.environ.get("ACP_BACKEND"),
+     delegated=os.environ.get("AGY_DELEGATED_BY_RUNNER"),
+     autosync_skip=os.environ.get("DOTFILES_AUTOSYNC_SKIP"))
+config = {"model": "default", "mode": "ask"}
+for line in sys.stdin:
+    message = json.loads(line)
+    method = message.get("method")
+    if method is None:
+        continue
+    params = message["params"]
+    note(event="devin_request", method=method, params=params)
+    if method == "initialize":
+        result = {"protocolVersion": 1, "agentInfo": {"name": "devin", "version": "0.0.1"}}
+    elif method == "session/new":
+        result = {"sessionId": "devin-sess-1"}
+    elif method == "session/set_config_option":
+        key = params["configId"]
+        value = params["value"]
+        config[key] = "ask" if scenario == "mode_mismatch" and key == "mode" else value
+        result = {"configOptions": [{"id": key, "currentValue": config[key]}]}
+    elif method == "session/prompt":
+        note(event="devin_prompt", text=params["prompt"][0]["text"])
+        out({"jsonrpc": "2.0", "method": "session/update",
+             "params": {"sessionId": "devin-sess-1", "update": {
+                 "sessionUpdate": "agent_message_chunk",
+                 "content": {"type": "text", "text": "devin answer"}}}})
+        result = {"stopReason": "end_turn", "usage": {"totalTokens": 4}}
+    else:
+        out({"jsonrpc": "2.0", "id": message["id"],
+             "error": {"code": -32601, "message": method}})
+        continue
+    out({"jsonrpc": "2.0", "id": message["id"], "result": result})
+''')
+devin.chmod(0o700)
+
+opencode = bin_dir / "opencode"
+opencode.write_text(r'''#!/usr/bin/env python3
+import json, os, sys
+record = os.environ["FAKE_AGY_RECORD"]
+
+def out(message):
+    sys.stdout.write(json.dumps(message) + "\n")
+    sys.stdout.flush()
+
+def note(**values):
+    with open(record, "a") as stream:
+        stream.write(json.dumps(values) + "\n")
+
+assert sys.argv[1:] == ["acp"], sys.argv
+note(event="opencode_start", argv=sys.argv[1:], cwd=os.getcwd(),
+     acp_backend=os.environ.get("ACP_BACKEND"),
+     delegated=os.environ.get("AGY_DELEGATED_BY_RUNNER"),
+     autosync_skip=os.environ.get("DOTFILES_AUTOSYNC_SKIP"))
+config = {"model": "default", "effort": "default", "mode": "plan"}
+for line in sys.stdin:
+    message = json.loads(line)
+    method = message.get("method")
+    if method is None:
+        continue
+    params = message["params"]
+    note(event="opencode_request", method=method, params=params)
+    if method == "initialize":
+        result = {"protocolVersion": 1, "agentInfo": {"name": "opencode", "version": "0.0.1"}}
+    elif method == "session/new":
+        result = {"sessionId": "opencode-sess-1"}
+    elif method == "session/set_config_option":
+        key = params["configId"]
+        value = params["value"]
+        config[key] = value
+        result = {"configOptions": [{"id": key, "currentValue": config[key]}]}
+    elif method == "session/prompt":
+        note(event="opencode_prompt", text=params["prompt"][0]["text"])
+        out({"jsonrpc": "2.0", "method": "session/update",
+             "params": {"sessionId": "opencode-sess-1", "update": {
+                 "sessionUpdate": "agent_message_chunk",
+                 "content": {"type": "text", "text": "opencode answer"}}}})
+        result = {"stopReason": "end_turn", "usage": {"totalTokens": 5}}
+    else:
+        out({"jsonrpc": "2.0", "id": message["id"],
+             "error": {"code": -32601, "message": method}})
+        continue
+    out({"jsonrpc": "2.0", "id": message["id"], "result": result})
+''')
+opencode.chmod(0o700)
+
 prompt_file = root / "prompt.md"
 prompt_file.write_text("question body\n")
 
-def run(run_id, *extra, scenario="ok", path=None, mode="plan", model="gemini-4-carbon-high"):
+def run(run_id, *extra, scenario="ok", path=None, mode="plan", model="gemini-4-carbon-high",
+        extra_env=None):
     env = dict(os.environ)
     env.update(FAKE_AGY_RECORD=str(record), FAKE_AGY_SCENARIO=scenario,
                PATH=path if path is not None else f"{bin_dir}{os.pathsep}{os.environ['PATH']}",
                XDG_STATE_HOME=str(root / "state"))
+    if extra_env:
+        env.update(extra_env)
     proc = subprocess.run(
         [sys.executable, runner, "--prompt-file", str(prompt_file), "--cwd", str(cwd),
          "--model", model, "--mode", mode, "--work-dir", str(work), "--run-id", run_id, *extra],
@@ -224,7 +329,7 @@ check("permission surfaced", code == 0 and "permission_rejected" in s["warnings"
 session = root / "sessions" / "nested" / "thread"
 code, s = run("s1", "--session-file", str(session))
 check("session saved", code == 0 and oct(session.parent.stat().st_mode & 0o777) == "0o700" and session.read_text() == "sess-1\n"
-      and Path(str(session) + ".meta").read_text() == f"CWD={cwd}\nMODE=plan\n", s)
+      and Path(str(session) + ".meta").read_text() == f"CWD={cwd}\nMODE=plan\nPROVIDER=agy\n", s)
 code, s = run("s2", "--session-file", str(session))
 loads = [r for r in records() if r["event"] == "session_load"]
 check("session loaded", code == 0 and loads and loads[-1]["sessionId"] == "sess-1", s)
@@ -348,5 +453,105 @@ code, result = run("agy-default-invalid", mode="default")
 check("agy rejects default mode", code == 2 and result["wait_status"] == "invocation_error", result)
 code, result = run("agy-effort-invalid", "--effort", "high")
 check("agy rejects effort", code == 2 and result["wait_status"] == "invocation_error", result)
+check("claude rejects default effort",
+      rejected_before_launch("claude-default-effort", "--provider", "claude",
+                             "--effort", "default")[0])
+
+# 12. Devin ACP maps auto->bypass, strips ACP_BACKEND, and uses devin-* artifacts.
+code, s = run("devin-plan", "--provider", "devin", mode="plan", model="swe-2-high",
+              extra_env={"ACP_BACKEND": "host-backend", "FAKE_DEVIN_SCENARIO": "ok"})
+devin_start = [r for r in records() if r.get("event") == "devin_start"][-1]
+devin_reqs = [r for r in records() if r.get("event") == "devin_request"]
+devin_config_ids = [r["params"]["configId"] for r in devin_reqs
+                    if r["method"] == "session/set_config_option"]
+check("devin plan completes", code == 0 and s["PROVIDER"] == "devin"
+      and s["OBSERVED_MODEL"] == "swe-2-high" and s["OBSERVED_MODE"] == "plan"
+      and s["MODE_MATCH_STATUS"] == "match"
+      and s["OBSERVED_SOURCE"] == "acp.session/set_config_option"
+      and "OBSERVED_EFFORT" not in s, s)
+check("devin config order and ACP_BACKEND stripped",
+      devin_config_ids == ["model", "mode"] and devin_start["acp_backend"] is None
+      and devin_start["delegated"] is None and devin_start["autosync_skip"] == "1",
+      (devin_config_ids, devin_start))
+check("devin artifacts",
+      len([p for p in work.iterdir() if p.name.startswith("devin-devin-plan-")]) == 9,
+      [p.name for p in work.iterdir() if p.name.startswith("devin-devin-plan-")])
+
+before_devin_reqs = len(devin_reqs)
+code, s = run("devin-auto", "--provider", "devin", mode="auto", model="swe-2-high",
+              extra_env={"ACP_BACKEND": "host-backend", "FAKE_DEVIN_SCENARIO": "ok"})
+devin_auto_start = [r for r in records() if r.get("event") == "devin_start"][-1]
+devin_auto_reqs = [r for r in records() if r.get("event") == "devin_request"][before_devin_reqs:]
+devin_auto_mode = [r["params"]["value"] for r in devin_auto_reqs
+                   if r["method"] == "session/set_config_option" and r["params"]["configId"] == "mode"]
+devin_auto_prompt = [r for r in records() if r.get("event") == "devin_prompt"][-1]["text"]
+check("devin auto maps to bypass", code == 0 and devin_auto_mode == ["bypass"]
+      and s["OBSERVED_MODE"] == "bypass" and s["MODE_MATCH_STATUS"] == "match"
+      and devin_auto_start["acp_backend"] is None and devin_auto_start["delegated"] is None
+      and "依頼で指定された範囲のファイルだけを編集し" in devin_auto_prompt, s)
+
+before_devin_prompts = len([r for r in records() if r.get("event") == "devin_prompt"])
+code, s = run("devin-mismatch", "--provider", "devin", mode="auto", model="swe-2-high",
+              extra_env={"FAKE_DEVIN_SCENARIO": "mode_mismatch"})
+check("devin mismatch fails before prompt", code != 0
+      and "mode config option mismatch" in s["run"]["failure"]
+      and len([r for r in records() if r.get("event") == "devin_prompt"]) == before_devin_prompts, s)
+code, s = run("devin-default-invalid", "--provider", "devin", mode="default", model="swe-2-high")
+check("devin rejects default mode", code == 2 and s["wait_status"] == "invocation_error", s)
+code, s = run("devin-effort-invalid", "--provider", "devin", "--effort", "high", model="swe-2-high")
+check("devin rejects effort", code == 2 and s["wait_status"] == "invocation_error", s)
+code, s = run("devin-missing", "--provider", "devin", path=str(empty), model="swe-2-high")
+check("devin missing CLI is EXIT 5", code == 5 and s["wait_status"] == "invocation_error"
+      and s["done"]["created"] is False, s)
+
+# 13. OpenCode ACP allows provider/model:tag, optional effort, and maps auto->build.
+code, s = run("opencode-plan", "--provider", "opencode", mode="plan",
+              model="ollama-cloud/gpt-oss:120b", extra_env={"ACP_BACKEND": "host-backend"})
+oc_start = [r for r in records() if r.get("event") == "opencode_start"][-1]
+oc_reqs = [r for r in records() if r.get("event") == "opencode_request"]
+oc_config_ids = [r["params"]["configId"] for r in oc_reqs
+                 if r["method"] == "session/set_config_option"]
+check("opencode plan omits effort and allows slash/colon model",
+      code == 0 and s["PROVIDER"] == "opencode"
+      and s["OBSERVED_MODEL"] == "ollama-cloud/gpt-oss:120b"
+      and s["OBSERVED_MODE"] == "plan" and s["MODE_MATCH_STATUS"] == "match"
+      and s["OBSERVED_SOURCE"] == "acp.session/set_config_option"
+      and "OBSERVED_EFFORT" not in s and oc_config_ids == ["model", "mode"]
+      and oc_start["acp_backend"] is None, (s, oc_config_ids, oc_start))
+check("opencode artifacts",
+      len([p for p in work.iterdir() if p.name.startswith("opencode-opencode-plan-")]) == 9,
+      [p.name for p in work.iterdir() if p.name.startswith("opencode-opencode-plan-")])
+
+before_oc_reqs = len(oc_reqs)
+code, s = run("opencode-auto", "--provider", "opencode", "--effort", "high", mode="auto",
+              model="anthropic/claude-fable-5", extra_env={"ACP_BACKEND": "host-backend"})
+oc_auto_reqs = [r for r in records() if r.get("event") == "opencode_request"][before_oc_reqs:]
+oc_auto_configs = [(r["params"]["configId"], r["params"]["value"]) for r in oc_auto_reqs
+                   if r["method"] == "session/set_config_option"]
+check("opencode auto maps to build with effort",
+      code == 0 and oc_auto_configs == [("model", "anthropic/claude-fable-5"),
+                                        ("effort", "high"), ("mode", "build")]
+      and s["OBSERVED_MODE"] == "build" and s["MODE_MATCH_STATUS"] == "match"
+      and s["OBSERVED_EFFORT"] == "high", (s, oc_auto_configs))
+
+before_oc_reqs = len([r for r in records() if r.get("event") == "opencode_request"])
+code, s = run("opencode-effort-default", "--provider", "opencode", "--effort", "default",
+              mode="plan", model="ollama-cloud/gpt-oss:120b")
+oc_def_reqs = [r for r in records() if r.get("event") == "opencode_request"][before_oc_reqs:]
+oc_def_configs = [(r["params"]["configId"], r["params"]["value"]) for r in oc_def_reqs
+                  if r["method"] == "session/set_config_option"]
+check("opencode allows effort default",
+      code == 0 and ("effort", "default") in oc_def_configs
+      and s["OBSERVED_EFFORT"] == "default", (s, oc_def_configs))
+
+code, s = run("opencode-default-invalid", "--provider", "opencode", mode="default",
+              model="anthropic/claude-fable-5")
+check("opencode rejects default mode", code == 2 and s["wait_status"] == "invocation_error", s)
+
+# 14. SESSION_META PROVIDER mismatch is refused before launch.
+code, s = run("session-provider-mismatch", "--provider", "devin",
+              "--session-file", str(session), mode="plan", model="swe-2-high")
+check("session meta provider mismatch", code == 2 and s["wait_status"] == "invocation_error"
+      and "PROVIDER" in s["error"], s)
 print("ALL PASS")
 PY

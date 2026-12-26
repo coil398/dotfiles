@@ -40,12 +40,28 @@ devin --config /path/config.json -p '…' # --config はグローバルオプシ
 
 ## ACP（プログラムからの正攻法）
 
-`devin acp` = stdio NDJSON の JSON-RPC サーバ。
+ACP 委譲には統一 ACP runner（`~/.agents/skills/agy/scripts/agy-run.py --provider devin`）を使います。仕様詳細は [agy/references/runner.md](../../agy/references/runner.md) を参照してください。
+
+```bash
+python3 ~/.agents/skills/agy/scripts/agy-run.py \
+  --provider devin \
+  --prompt-file /absolute/path/prompt.md \
+  --cwd /absolute/path/repository \
+  --model swe-2-high \
+  --mode plan \
+  --work-dir /absolute/path/work-dir \
+  --run-id devin-001
+```
+
+- `--mode plan` は ACP 側 `plan`、`--mode auto` は ACP 側 `bypass` へ変換されます（`default` mode と `--effort` は指定不可）。
+- runner が `ACP_BACKEND` を環境から除去し、`DOTFILES_AUTOSYNC_SKIP=1` と `JEV_HOOKS_MODE=off` を設定します。
+- `devin acp` の低レベルプロトコルは stdio NDJSON の JSON-RPC サーバです。
 
 ```text
 → initialize        {protocolVersion:1, clientCapabilities:{}, clientInfo:{...}}
 → session/new       {cwd:"/path", mcpServers:[]}
-→ session/set_mode  {sessionId, modeId:"bypass"}   # accept-edits/smart/ask/plan/bypass
+→ session/set_config_option {sessionId, configId:"model", value:"swe-2-high"}
+→ session/set_config_option {sessionId, configId:"mode", value:"bypass"}   # plan|bypass
 → session/prompt    {sessionId, prompt:[{type:"text",text:"..."}]}
 ← session/update    notification（tool_call / tool_call_update /
                     agent_message_chunk / agent_thought_chunk / usage_update）
