@@ -70,6 +70,13 @@ case "${OS}" in
         done
     ;;
     Linux*)
+        # Homebrew for Linux
+        if [ -x /home/linuxbrew/.linuxbrew/bin/brew ]; then
+            eval "$(/home/linuxbrew/.linuxbrew/bin/brew shellenv)"
+        elif [ -x "$HOME/.linuxbrew/bin/brew" ]; then
+            eval "$("$HOME/.linuxbrew/bin/brew" shellenv)"
+        fi
+
         # for lib64
         export LD_LIBRARY_PATH="/usr/local/lib64:$LD_LIBRARY_PATH"
 
@@ -303,13 +310,6 @@ if [[ "$OS" != Darwin* && ${(t)TYPESAFE_API_KEY} == *export* ]] && (( $+commands
 fi
 
 [ -f "$HOME/.deno/env" ] && . "$HOME/.deno/env"
-# Homebrew for Linux
-if [ -x /home/linuxbrew/.linuxbrew/bin/brew ]; then
-    eval "$(/home/linuxbrew/.linuxbrew/bin/brew shellenv)"
-elif [ -x "$HOME/.linuxbrew/bin/brew" ]; then
-    eval "$("$HOME/.linuxbrew/bin/brew" shellenv)"
-fi
-
 
 export PATH="$PATH:$HOME/.local/share/coursier/bin"
 
@@ -350,9 +350,21 @@ export PATH="/opt/homebrew/opt/mysql-client/bin:$PATH"
 # Zsh plugins (installed via etc/sync-zsh-plugins.sh)
 ZSH_AUTOSUGGEST_HIGHLIGHT_STYLE='fg=4'
 _zsh_plugins_dir="${XDG_DATA_HOME:-$HOME/.local/share}/zsh/plugins"
-[ -f "$_zsh_plugins_dir/zsh-autosuggestions/zsh-autosuggestions.zsh" ] && source "$_zsh_plugins_dir/zsh-autosuggestions/zsh-autosuggestions.zsh"
-[ -f "$_zsh_plugins_dir/zsh-syntax-highlighting/zsh-syntax-highlighting.zsh" ] && source "$_zsh_plugins_dir/zsh-syntax-highlighting/zsh-syntax-highlighting.zsh"
-unset _zsh_plugins_dir
+_zsh_plugins_missing=0
+if [ -f "$_zsh_plugins_dir/zsh-autosuggestions/zsh-autosuggestions.zsh" ]; then
+    source "$_zsh_plugins_dir/zsh-autosuggestions/zsh-autosuggestions.zsh"
+else
+    _zsh_plugins_missing=1
+fi
+if [ -f "$_zsh_plugins_dir/zsh-syntax-highlighting/zsh-syntax-highlighting.zsh" ]; then
+    source "$_zsh_plugins_dir/zsh-syntax-highlighting/zsh-syntax-highlighting.zsh"
+else
+    _zsh_plugins_missing=1
+fi
+if [[ -o interactive && "$_zsh_plugins_missing" -eq 1 ]]; then
+    echo "[dotfiles] Zsh plugins missing. Run: sh ~/dotfiles/etc/sync-zsh-plugins.sh" >&2
+fi
+unset _zsh_plugins_dir _zsh_plugins_missing
 
 # zoxide — 必ず .zshrc の末尾で初期化する。後続にコードがあると zoxide が
 # "detected a possible configuration issue" 警告を出すため（zoxide 公式指示）。
