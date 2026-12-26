@@ -34,7 +34,6 @@ dotfiles/
 ├── .zshrc                  # メイン zsh 設定（PATH, 補完, プロンプト, tmux 自動起動）
 ├── .zsh_alias              # エイリアス（モダンツール置き換え）
 ├── .wezterm.lua            # WezTerm ターミナル設定
-├── .vimrc                  # Vim 互換レイヤー
 ├── .tigrc                  # tig キーバインド
 ├── install.sh              # Codespaces 用セットアップ
 ├── mcp-servers.json        # MCP サーバー設定（user scope SSOT）
