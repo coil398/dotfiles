@@ -250,7 +250,7 @@ bash ~/dotfiles/etc/sync-mcp.sh
 
 ## 前提条件
 
-- **GitHub CLI (gh)**: Neovim の telescope-github.nvim で使用
+- **GitHub CLI (gh)**: GitHub の PR・Issue 操作や AI ワークフローで使用
   - macOS: `brew install gh`
   - Ubuntu: `sudo apt install gh`
 

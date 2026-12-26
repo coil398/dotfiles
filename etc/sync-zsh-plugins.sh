@@ -36,7 +36,7 @@ sync_plugin() {
     if [ -d "$dest" ]; then
         if [ "$UPDATE" -eq 1 ]; then
             if [ -d "${dest}/.git" ]; then
-                if git -C "$dest" pull --ff-only --depth 1; then
+                if git -C "$dest" pull --ff-only; then
                     echo "[sync-zsh-plugins] updated name=${name} path=${dest}"
                 else
                     echo "[sync-zsh-plugins] update_failed name=${name} path=${dest}" >&2
