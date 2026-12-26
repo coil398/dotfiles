@@ -859,7 +859,7 @@ deploy_windows_claude_instructions() {
     if ! materialize_managed_file "$DOT_DIRECTORY/.claude/skills/agy/SKILL.md" "$windows_claude_dir/skills/agy/SKILL.md" "Windows Claude agy skill"; then
         return 1
     fi
-    for package in delegation pir2 epic ir debug research reviewer tester deepplan deepthink brainstorm chat review-pr sentinel-review walkthrough writing-plan code-review-guidance directed-task-execution agy; do
+    for package in delegation pir2 epic ir debug research reviewer tester deepplan deepthink brainstorm review-pr walkthrough code-review-guidance agy; do
         if ! materialize_cursor_skill "$DOT_DIRECTORY/.claude/skills/$package" "$windows_claude_dir/skills/$package"; then
             return 1
         fi

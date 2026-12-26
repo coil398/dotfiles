@@ -115,10 +115,6 @@
       "mcp__claude_ai_Slack__slack_search_public_and_private",
       "mcp__claude_ai_Slack__slack_search_channels",
       "mcp__claude_ai_Slack__slack_search_users",
-      "mcp__plugin_figma_figma__get_design_context",
-      "mcp__plugin_figma_figma__get_screenshot",
-      "mcp__plugin_figma_figma__get_metadata",
-      "mcp__plugin_figma_figma__whoami",
       "mcp__Claude_Browser__navigate",
       "mcp__Claude_Browser__get_page_text",
       "mcp__Claude_Browser__read_page",
@@ -306,57 +302,6 @@
     ]
   },
   "model": "claude-opus-5-6",
-  "skillOverrides": {
-    "ai-design-system": "off",
-    "chat": "off",
-    "writing-plan": "off",
-    "agent-skill-migrate": "off",
-    "directed-task-execution": "off",
-    "overlay-audit": "off",
-    "sentinel-review": "off",
-    "wsl-windows": "off",
-    "python-toolchain": "off",
-    "agent-cli": "off",
-    "design-review": "off",
-    "auto-mode-setup": "off",
-    "firecrawl": "off",
-    "firecrawl-agent": "off",
-    "firecrawl-build": "off",
-    "firecrawl-build-interact": "off",
-    "firecrawl-build-onboarding": "off",
-    "firecrawl-build-scrape": "off",
-    "firecrawl-build-search": "off",
-    "firecrawl-company-directories": "off",
-    "firecrawl-competitive-intel": "off",
-    "firecrawl-crawl": "off",
-    "firecrawl-dashboard-reporting": "off",
-    "firecrawl-deep-research": "off",
-    "firecrawl-demo-walkthrough": "off",
-    "firecrawl-developer-index": "off",
-    "firecrawl-download": "off",
-    "firecrawl-interact": "off",
-    "firecrawl-knowledge-base": "off",
-    "firecrawl-knowledge-ingest": "off",
-    "firecrawl-lead-gen": "off",
-    "firecrawl-lead-research": "off",
-    "firecrawl-map": "off",
-    "firecrawl-market-research": "off",
-    "firecrawl-monitor": "off",
-    "firecrawl-parse": "off",
-    "firecrawl-qa": "off",
-    "firecrawl-research-index": "off",
-    "firecrawl-research-papers": "off",
-    "firecrawl-scrape": "off",
-    "firecrawl-search": "off",
-    "firecrawl-seo-audit": "off",
-    "firecrawl-shop": "off",
-    "firecrawl-website-design-clone": "off",
-    "firecrawl-workflows": "off",
-    "modern-web-guidance": "off",
-    "colab": "off",
-    "diagram-design": "off",
-    "harness-run": "off"
-  },
   "hooks": {
     "SessionStart": [
       {
@@ -483,52 +428,16 @@
     "padding": 0
   },
   "enabledPlugins": {
-    "gopls-lsp@claude-plugins-official": true,
-    "rust-analyzer-lsp@claude-plugins-official": false,
-    "pyright-lsp@claude-plugins-official": true,
-    "typescript-lsp@claude-plugins-official": true,
-    "frontend-design@claude-plugins-official": false,
-    "claude-code-setup@claude-plugins-official": false,
-    "article-pipeline@ai-editorial": false,
-    "figma@claude-plugins-official": true,
-    "cc-plugin-you-should-know@builtin": true,
     "private@private-skills": true,
-    "session-brief@claude-session-brief": true,
-    "pstack@cursor-plugins": true,
     "skill-creator@claude-plugins-official": true,
     "claude-md-management@claude-plugins-official": true
   },
   "extraKnownMarketplaces": {
-    "anthropic-agent-skills": {
-      "source": {
-        "source": "github",
-        "repo": "anthropics/skills"
-      }
-    },
-    "ai-editorial": {
-      "source": {
-        "source": "github",
-        "repo": "coil398/ai-editorial"
-      }
-    },
     "private-skills": {
       "source": {
         "source": "directory",
         "path": "/home/coil398/private-skills"
       }
-    },
-    "claude-session-brief": {
-      "source": {
-        "source": "github",
-        "repo": "coil398/claude-session-brief"
-      }
-    },
-    "cursor-plugins": {
-      "source": {
-        "source": "github",
-        "repo": "cursor/plugins"
-      },
-      "autoUpdate": true
     }
   },
   "alwaysThinkingEnabled": true,

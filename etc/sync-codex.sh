@@ -303,10 +303,10 @@ preserve_skills_config_toml() {
 }
 
 # Shared skills that Codex must not load at all.  `codex` drives the Codex CLI
-# (inside Codex the same work is native collaboration), while `harness-run` and
-# `agy` drive other agent CLIs.  Runner-launched Codex children must not start
-# other AI CLIs; the parent Codex can use the shared `claude` skill.
-CODEX_EXCLUDED_SHARED_SKILLS="codex harness-run agy"
+# (inside Codex the same work is native collaboration), while `agy` drives
+# another agent CLI.  Runner-launched Codex children must not start other AI
+# CLIs; the parent Codex can use the shared `claude` skill.
+CODEX_EXCLUDED_SHARED_SKILLS="codex agy"
 
 # Disable the shared skills listed in CODEX_EXCLUDED_SHARED_SKILLS.  The two
 # explicit shared roots are machine-aware; no unrelated filesystem roots are
