@@ -85,7 +85,7 @@ PIR²、IR、debug、epic、review-prは共通レビューへ入力を渡し、�
 
 親が要件と既存コードから暫定案を作り、実装全体へ波及する判断だけを専門担当へ渡す。専門担当は既存の観点別referenceを読み、今回守る条件・根拠・破る場合の不利益・確認方法・未決定を返す。親は相反する提案を`reviewer/references/finding-reconciliation.md`の「矛盾を見つけたとき」で裁定し、一つの構造・挙動・理由・確認方法・再検討条件へまとめ、実装者へ渡す。密接に関連する実装は1人の書き込み担当が持ち、独立単位の並列経路は保持する。
 
-小変更は短い確認で進める。IR、debug、epic、writing-plan、deepplanは必要な場合だけPIR²の同じ専門検討手順を読む。実施済みの検討を工程名の違いで繰り返さず、通常の専門検討にdeepplan・特定モデル・外部Codex CLIを必須化しない。
+小変更は短い確認で進める。IR、debug、epic、deepplanは必要な場合だけPIR²の同じ専門検討手順を読む。実施済みの検討を工程名の違いで繰り返さず、通常の専門検討にdeepplan・特定モデル・外部Codex CLIを必須化しない。
 
 最終レビューは、reviewerが実差分から選んだ基本観点（明示指定があればその観点）を、既定ではOpusとSolの独立した担当がそれぞれ全観点について評価し（明示指定や枯渇時の代替は`reviewer`正本と各runtimeの規則に従う）、追加観点も同Skillの選定に従う。実装が条件を満たすかと、その条件・設計が正しいかを両方検証する。重い設計判断は事前検討と別コンテキストで評価し、先行評価の結論を渡して誘導しない。親は採否を一次根拠と照合し、一つの修正方針を実装者へ返す。修正後は影響した観点・挙動だけ再確認する。
 
@@ -137,14 +137,13 @@ PIR²、IR、debug、epic、review-prは共通レビューへ入力を渡し、�
 
 ### runtime固有の例外
 
-- Claude native: `codex`（共有`codex-run.py`をbackground Bashで起動する入口）、`agy`（共有`agy-run.py`をbackground Bashで起動し、`agy acp`へ相談・実装を委譲する入口）、`harness-run`（共有`harness-run.py`をbackground Bashで起動する入口。Pi・Oh my Pi・OpenCode・DeepSeek Harnessを呼ぶopt-in経路）、`deepthink`（共有`deepthink`を読み、Agent toolで熟考の担当を起動する入口）。`design-review`は共有原本へのsymlinkだが、Claude Codeでは `skillOverrides` で無効化されている。`deepseek-ops` と `prompt-budget` はClaudeのSkill入口にlinkされず、Claude Codeでは使わない。
-- Claudeで無効化: `.claude/settings.json`の`skillOverrides`で`off`にしたSkillはClaude Codeで起動しない（対象は同ファイル）。
-- Codexで無効化: 共有`codex`、`harness-run`、`agy`。`etc/sync-codex.sh`の`CODEX_EXCLUDED_SHARED_SKILLS`に載せた名前を、生成`config.toml`の`[[skills.config]] enabled = false`で抑止する。`codex`の仕事はCodex内ではnative collaborationで行う。runner経由の子は他のAI CLIを起動できないが、親のCodexは共有`claude` Skillを使える。
+- Claude native: `codex`（共有`codex-run.py`をbackground Bashで起動する入口）、`agy`（共有`agy-run.py`をbackground Bashで起動し、`agy acp`へ相談・実装を委譲する入口）、`deepthink`（共有`deepthink`を読み、Agent toolで熟考の担当を起動する入口）。`deepseek-ops` と `prompt-budget` はClaudeのSkill入口にlinkされず、Claude Codeでは使わない。
+- Codexで無効化: 共有`codex`、`agy`。`etc/sync-codex.sh`の`CODEX_EXCLUDED_SHARED_SKILLS`に載せた名前を、生成`config.toml`の`[[skills.config]] enabled = false`で抑止する。`codex`の仕事はCodex内ではnative collaborationで行う。runner経由の子は他のAI CLIを起動できないが、親のCodexは共有`claude` Skillを使える。
 - `deepthink`の手順は共有原本にあり、Cursor入口はCursorのTask指定だけを持つ。`geminify`はagy経由のGemini Heliumで日本語を書き直し、親が原文との意味の照合を行う。共有原本だけでruntime入口を持たない（Claudeは相対symlink）。
 - Cursor入口なし: Cursor固有の起動差分がない共有Skillは`.cursor/skills`に入口を置かず、Cursorは`~/.agents/skills`の共有原本をそのまま読む。共有原本へ読み先を示すだけの入口は作らない。
 - Claudeの`~/.claude/skills`はrepoの中を指すため、Claude Codeが`~/.claude/skills/synced/`に書くアカウントskillのキャッシュもrepoに入る。これは`.gitignore`で除外している。
 
-Claude native入口、submoduleのSkill、`.system`、インストール済み外部plugin・個人Skillは管理対象ではない。互換発見されても管理対象へ編入しない。design-reviewが案内する外部design repoも外部原本として扱う。
+Claude native入口、submoduleのSkill、`.system`、インストール済み外部plugin・個人Skillは管理対象ではない。互換発見されても管理対象へ編入しない。
 
 ### スキルを追加・変更するとき
 
@@ -152,10 +151,10 @@ Claude native入口、submoduleのSkill、`.system`、インストール済み�
 2. Claudeは`.claude/skills/<name>` → `../../.agents/skills/<name>`の相対symlinkを作る。固有の起動機構が要る場合だけnativeの`SKILL.md`を置き、共有原本を読む形にする。
 3. Cursorは`~/.agents/skills`から共有原本を読む。Cursor固有の起動差分（Task起動、model方針、CLI連携など）が要る場合だけ`.cursor/skills/<name>/SKILL.md`へoverlayを手書きし（名前は`bash etc/normalize-cursor-skill-names.sh`で揃う）、`bash etc/link.sh --codex-cursor-only`でホームへ配備する。
 4. Codexは共有原本をそのまま読む。Codexで使わせない共有スキルは`CODEX_EXCLUDED_SHARED_SKILLS`に足し、`bash etc/sync-codex.sh`を実行する。
-5. `bash etc/test-cursor-contracts.sh`、`bash etc/check-shared-drift.sh`、`python3 etc/audit-skill-agent-layout.py`（`/overlay-audit`）を通す。新しいSkillの発見は新規セッションで確認する。
+5. `bash etc/test-cursor-contracts.sh`、`bash etc/check-shared-drift.sh`、`python3 etc/audit-skill-agent-layout.py`を通す。新しいSkillの発見は新規セッションで確認する。
 6. Antigravity専用の手順は`.agents/skills`に置かない。`.gemini/config/plugins/<plugin>/skills/<name>/SKILL.md`に書き、同じpluginの`plugin.json`を置く。配備は`etc/link.sh`が`~/.gemini/config/plugins`へ行い、契約は`bash etc/test-antigravity-contracts.sh`で確認する。
 
-非公開Skillは公開checkout隣の独立`private-skills`原本から、`etc/link.sh`が一時adapterを作りCodex/Cursor/Devinの独立rootへ`private-*`名で配備する。DevinはUnix系で`~/.config/devin/skills/`を`${XDG_DATA_HOME:-$HOME/.local/share}/dotfiles/devin-skills/`へsymlinkし、Windowsでは`%APPDATA%\devin\skills`へ実体配備する。取得・既存upstreamのclean fast-forward更新は`etc/init.sh`と`etc/cloud-bootstrap.sh`が共通のoptionalな`etc/sync-private-skills.sh`で行う。dirty・認証失敗・更新不成立でも原本と既存配備を消さず公開配備を継続する。非公開本文を共有SSOTへ混入させない。公開の役割分担には[directed-task-execution](.agents/skills/directed-task-execution/SKILL.md)を選び、同用途の私的旧Skillは私的内容が必要な場合だけ明示選択する。
+非公開Skillは公開checkout隣の独立`private-skills`原本から、`etc/link.sh`が一時adapterを作りCodex/Cursor/Devinの独立rootへ`private-*`名で配備する。DevinはUnix系で`~/.config/devin/skills/`を`${XDG_DATA_HOME:-$HOME/.local/share}/dotfiles/devin-skills/`へsymlinkし、Windowsでは`%APPDATA%\devin\skills`へ実体配備する。取得・既存upstreamのclean fast-forward更新は`etc/init.sh`と`etc/cloud-bootstrap.sh`が共通のoptionalな`etc/sync-private-skills.sh`で行う。dirty・認証失敗・更新不成立でも原本と既存配備を消さず公開配備を継続する。非公開本文を共有SSOTへ混入させない。
 
 ## サブエージェント
 
@@ -204,7 +203,6 @@ Claude native入口、submoduleのSkill、`.system`、インストール済み�
 - Claude native Skillではdeepthink wrapperが熟考担当の既定modelをFableにする。Claude Codeの判断相談と担当modelの選択は`.claude/CLAUDE.md`の「Claude Agent運用」に従う。
 - Agent toolの`model`にはClaudeのモデルしか指定できない。GPT系は共有`codex` Skill経由でCodex app-serverを使う。
   - 相談・レビューは`/codex`（read-only）、実装・修正でCodexを選んだ場合も`/codex`を使う（実装委譲はsandboxを上書きせず、ユーザーのCodex設定に従う）。`/pir2 --codex`はCodex実装担当の明示で、計画・レビュー・テストはClaudeが持つ。
-  - Codex以外のharness（Pi、Oh my Pi、OpenCode、DeepSeek Harness）でCodexサブスクのgpt系modelやDeepSeekを使うopt-in経路は共有`harness-run`で、既定の実装担当は変わらない。親は共有`scripts/harness-run.py`をBashのbackground実行で起動し、1行JSONの`status`を確認する。
   - 親は共有`scripts/codex-run.py`をBashのbackground実行で起動し、通知後に1行JSONとartifactを確認する。timeout・親shell終了・runtimeの打ち切りでJSONを得られなかったjobは、そのjobの`CWD`に新しい書込みjob・レビュー・commitを割り当てない。`DONE_FILE`がまだなければこの制限を維持し、継続的なpollはしない。再開時に`DONE_FILE`を確認し、出現後は`DONE_FILE`、最終応答、events、stderr、stateを読んでjobの完了状態を受け入れる。この操作は完了markerの確認であり、jobの継続的なpollではない。
 - 参照: <https://code.claude.com/docs/en/sub-agents.md>、<https://code.claude.com/docs/en/model-config.md>
 
@@ -300,10 +298,6 @@ Claude native入口、submoduleのSkill、`.system`、インストール済み�
 
 - 共有Skillは`~/.agents/skills`から発見される。`etc/link.sh`は`.cursor/skills`のoverlayとCursor専用Skillを`~/.cursor/skills`へ実体コピーする。repoから消した入口のホーム側コピーは自動で除去しないため、手で消す。共有専門資料はnative入口の実体から解決し、別配置では親が確認した実体パスを使う。
 - `etc/sync-cursor.sh`は`.agents/global-instructions.md`全文を`.cursor/rules/shared-agents.mdc`へ展開し、MCP原本から`.cursor/mcp.json`を生成する。`.cursor/rules/skill-procedure.mdc`は手書きのnative Ruleで、両ruleの`alwaysApply`を維持する。`link.sh`は2つのruleをWSLとWindowsのCursor user rules directoryへ通常fileとして配備する。native Skill/Agent本文は再生成しない。
-- `etc/sync-pstack.sh`は公式`https://github.com/cursor/plugins`の`pstack`を`~/.cursor/plugins/local/pstack`へコピーする。`etc/init.sh`、`install.sh`、`etc/cloud-bootstrap.sh`が実行する。marketplaceの同名pluginがある場合はコピーしない。Claude Codeのpstackは`.claude/settings.json`の`pstack@cursor-plugins`と`extraKnownMarketplaces.cursor-plugins`（`autoUpdate: true`、sourceはGitHub `cursor/plugins`）で宣言し、`link.sh`が`~/.claude/settings.json`へリンクする。Claude Codeはセッション開始後に未取得分を取得し、対話セッションの開始後にこのmarketplaceを更新する。
-- `etc/sync-pstack-runtimes.sh`はCodexとGrok Buildへpstackを各runtime自身のplugin commandで登録する。Codexは`codex plugin marketplace add cursor/plugins`（登録済みなら`marketplace upgrade`）の後に`codex plugin add pstack@cursor-plugins`を実行し、marketplaceが指すClaude Code向けの`harness/pstack/claude-code`ツリーを`pstack:<name>`として読む。Grokは`grok plugin install cursor/plugins#pstack --trust`で入れ、登録済みなら`grok plugin update pstack`を実行する。marketplace・plugin登録はruntimeが持つmachine固有の状態で、`etc/sync-codex.sh`が保存する既存区画に入り、このcheckoutには書かない。`etc/init.sh`、`install.sh`、`etc/cloud-bootstrap.sh`が`sync-pstack.sh`の後に実行し、CLIが無い・失敗した場合も配備を続ける。隔離fixtureは`etc/test-sync-pstack-runtimes.sh`。
-- pstackのSkill名は、2026-11-26時点で自作Skillと同名のものがない。Claude Code・Codex・Grokでは`pstack:`が付く。上流の`docs/harness/claude-code.md`はClaude Code向けのtool対応表で、Codex・Grok向けの対応表は上流にない。Codexではpstackの`Task`などCursor固有名をモデルが読み替える。
-- pstackは`arena`・`interrogate`・`architect`を既定で複数モデルの並列で回し、Skill説明の一覧（59本、説明文で約12KB）が各sessionの文脈に入る。dotfilesは`pstack-models`のruleを配布しない（常時読込のruleを増やさないため）。panelを絞るときは各runtimeで`/setup-pstack`の予算を`small`にするか、panel roleの値を`inherit-parent`にする。
 - `etc/sync-gemini-task-mcp.sh`は`coil398/gemini-task-mcp`を`${XDG_DATA_HOME:-$HOME/.local/share}/dotfiles/gemini-task-mcp`へ配置し、`gemini-web-mcp-cli`を導入する。`etc/init.sh`・`install.sh`が実行し、Claude Code用の`gemini-web-mcp` / `gemini-task-realtime`は`mcp-servers.json`で`claudeCodeOnly`管理する。初回のみ手動で`gemcli login`が必要。
 
 ### 原本と生成物の所有
@@ -323,7 +317,7 @@ Claude native入口、submoduleのSkill、`.system`、インストール済み�
 
 ### 変更したときの反映
 
-全runtimeの配布と検証には`bash etc/sync-all.sh`を唯一の入口として使う。このscriptは`etc/link.sh`の全体モードを実行し、`claude` CLIがある場合はClaudeのuser-scope MCPを同期し、Cursor、Antigravity、OpenCode、Devin、Antigravity設定の`--check`を実行し、`etc/check-shared-drift.sh`を実行する。また、配布前後の追跡差分と未追跡file一覧を比較し、repository内のfileが再生成されたか検出する。各段階の結果を`OK`、`FAIL`、`SKIP`で記録し、失敗後も後続段階を続ける。`SYNC-ALL: COMPLETE`とexit code 0は全段階の成功、`SYNC-ALL: INCOMPLETE`とexit code 1は1つ以上の失敗、`SYNC-ALL: PARTIAL`とexit code 3は失敗がなく1つ以上の段階がskipされたことを示す。任意のpstack（`etc/sync-pstack.sh`と`etc/sync-pstack-runtimes.sh`）、private skills（`etc/sync-private-skills.sh`）、gemini-task-mcp（`etc/sync-gemini-task-mcp.sh`）の同期はこの入口の対象外とする。`etc/link.sh`の部分モードは指定された範囲だけを配布する。原本を変更した直後の初回実行では生成物が書き換わるため`generated-diff-check`が`FAIL`となり`INCOMPLETE`を返す。再生成された差分を確認してcommitした後に再実行し、`COMPLETE`を確認する。
+全runtimeの配布と検証には`bash etc/sync-all.sh`を唯一の入口として使う。このscriptは`etc/link.sh`の全体モードを実行し、`claude` CLIがある場合はClaudeのuser-scope MCPを同期し、Cursor、Antigravity、OpenCode、Devin、Antigravity設定の`--check`を実行し、`etc/check-shared-drift.sh`を実行する。また、配布前後の追跡差分と未追跡file一覧を比較し、repository内のfileが再生成されたか検出する。各段階の結果を`OK`、`FAIL`、`SKIP`で記録し、失敗後も後続段階を続ける。`SYNC-ALL: COMPLETE`とexit code 0は全段階の成功、`SYNC-ALL: INCOMPLETE`とexit code 1は1つ以上の失敗、`SYNC-ALL: PARTIAL`とexit code 3は失敗がなく1つ以上の段階がskipされたことを示す。任意のprivate skills（`etc/sync-private-skills.sh`）、gemini-task-mcp（`etc/sync-gemini-task-mcp.sh`）の同期はこの入口の対象外とする。`etc/link.sh`の部分モードは指定された範囲だけを配布する。原本を変更した直後の初回実行では生成物が書き換わるため`generated-diff-check`が`FAIL`となり`INCOMPLETE`を返す。再生成された差分を確認してcommitした後に再実行し、`COMPLETE`を確認する。
 
 | 変えたもの | 編集する原本 | 反映 |
 |---|---|---|
@@ -379,8 +373,6 @@ Skillの長さ・file数・階層を統一条件にしない。新規作成前�
 原本・参照・configが存在することを「実装済み」、コマンドや実際の処理結果を観測した範囲を「実行確認済み」、利用できないruntime・model metadata・外部アプリ等を「未確認」と分ける。配置確認とTask実行、行動上の禁止と技術的権限は別の確認である。保存した設定や子の自己申告は、実際に動いたモデルの証明にならない。
 
 ### 別リポジトリへの適用
-
-[agent-skill-migrate](.agents/skills/agent-skill-migrate/SKILL.md)を明示的に使う。例: `$agent-skill-migrate mode=apply runtime=both scope=repo`に、対象repoと今回の要件を渡す。個人共通設定を変えるときだけ`scope=dotfiles`を選ぶ。
 
 現在のHEAD・未コミット変更・既存文書から開始し、既存の専門知識・結果契約・有効な入口を保持して責任と参照先を揃える。対象repoの正式文書とREADMEへ現行形を残す。dotfilesの固定パス・人数・モデル別定義をコピーせず、管理外pluginや未指定repoへ範囲を広げない。
 

@@ -39,14 +39,6 @@ sh "$DOT_DIRECTORY/etc/sync-private-skills.sh" "$DOT_DIRECTORY" \
     echo "[init] dotfile linking failed: exit ${status}" >&2
     exit "$status"
 }
-if [ -f "$DOT_DIRECTORY/etc/sync-pstack.sh" ]; then
-    sh "$DOT_DIRECTORY/etc/sync-pstack.sh" ||
-        echo "[init] pstack sync failed: deployment continues" >&2
-fi
-if [ -f "$DOT_DIRECTORY/etc/sync-pstack-runtimes.sh" ]; then
-    sh "$DOT_DIRECTORY/etc/sync-pstack-runtimes.sh" ||
-        echo "[init] pstack Codex/Grok sync failed: deployment continues" >&2
-fi
 if [ -f "$DOT_DIRECTORY/etc/sync-gemini-task-mcp.sh" ]; then
     sh "$DOT_DIRECTORY/etc/sync-gemini-task-mcp.sh" ||
         echo "[init] gemini-task-mcp sync failed: deployment continues" >&2

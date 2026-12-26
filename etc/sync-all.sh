@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 
-# Optional pstack, private skills, and gemini-task-mcp syncs are not included.
+# Optional private skills and gemini-task-mcp syncs are not included.
 
 set -u
 

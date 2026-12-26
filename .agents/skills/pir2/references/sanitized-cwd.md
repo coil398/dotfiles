@@ -40,7 +40,7 @@ sh <pir2-package>/scripts/reserve-run-dir.sh --cwd <DIR> --slug <SLUG> [--bucket
 
 ## runner の `WORK_DIR` 規則
 
-`agy`、`codex`、`harness-run`、`colab` などの runner へ `--work-dir` を渡す際は次の規則に従う。
+`agy`、`codex`、`colab` などの runner へ `--work-dir` を渡す際は次の規則に従う。
 
 - 親の `RUN_DIR` が既にある場合: `--work-dir "$RUN_DIR"` を渡す（各 runner は `agy-<RUN_ID>-*` 等の prefix 付きで出力するため同居でき、run 単位で管理・掃除される）。
 - 親の `RUN_DIR` がない単発呼び出しの場合: `scripts/reserve-run-dir.sh` で `~/.ai-runs/<sanitized_cwd>/<YYYYMMDD-HHMMSS>-<slug>` を予約し、その `RUN_DIR` を `--work-dir` に渡す。同一依頼の継続呼び出しでは同じ `RUN_DIR` を再利用する。

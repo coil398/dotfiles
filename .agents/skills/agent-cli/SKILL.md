@@ -2,7 +2,7 @@
 name: agent-cli
 description: >-
   別AIのCLI呼び出しを支援する。Codex・agy以外のCLIを使う依頼で使う。
-  Codexへの相談・実装委譲は codex Skill、agyへの相談・実装委譲は agy Skill を使う。Skill運用の移行は agent-skill-migrate、配置監査は overlay-audit を使う。
+  Codexへの相談・実装委譲は codex Skill、agyへの相談・実装委譲は agy Skill を使う。
 ---
 
 # agent-cli
@@ -40,7 +40,7 @@ description: >-
 | OpenCode | [references/opencode.md](references/opencode.md) | `opencode run` / `serve`+`attach` / `acp` |
 | Gemini | [references/gemini.md](references/gemini.md) | positional `gemini 'task'` |
 | Grok | [references/grok.md](references/grok.md) | `grok -p` |
-| Pi / Oh my Pi / DeepSeek Harness | [harness-run/references/harnesses.md](../harness-run/references/harnesses.md) | `pi --mode json` / `omp -p --mode json` / `npx -y @deepseek-ai/dsh --profile headless --json`（runnerは `harness-run` Skill） |
+| Pi / Oh my Pi / DeepSeek Harness | — | `pi --mode json` / `omp -p --mode json` / `npx -y @deepseek-ai/dsh --profile headless --json` |
 
 委譲の設計（transport 選定・監視・env 隔離・ネスト制限）は
 [references/delegation.md](references/delegation.md)。
