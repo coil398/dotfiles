@@ -6,6 +6,7 @@ brew install neovim
 brew install zsh
 brew install zsh-completions
 brew install tmux
+brew install cmake
 brew install gitui
 brew install ripgrep
 brew install eza

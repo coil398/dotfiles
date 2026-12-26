@@ -13,6 +13,9 @@ bash install.sh
 
 # シンボリックリンクの再展開のみ
 sh etc/link.sh
+
+# 既存環境への Zsh プラグイン配置
+sh ~/dotfiles/etc/sync-zsh-plugins.sh
 ```
 
 非公開スキルは公開checkoutの隣の独立した`private-skills`で管理する。`etc/init.sh`と`etc/cloud-bootstrap.sh`は共通の`etc/sync-private-skills.sh`を使い、現行Git認証で有限・非対話の取得とclean checkoutのfast-forward更新を試み、失敗やdirty状態では原本を保持して公開配備を続ける。`PRIVATE_SKILLS_DIR`と`PRIVATE_SKILLS_REPO_URL`で場所・取得先を指定できる。`etc/link.sh`は取得を行わず、取得済み原本からCodex/Cursorへ`private-*`名で実体配備する。DevinはUnix系では`${XDG_DATA_HOME:-$HOME/.local/share}/dotfiles/devin-skills`を実体として`~/.config/devin/skills`からsymlinkし、Windowsでは`%APPDATA%\devin\skills`へ実体配備する。Claude Codeは`private-skills`直下の`.claude-plugin/`をlocal marketplaceとして`.claude/settings.json`に登録し、原本のフォルダから`private:<skill>`名で直接読み込む。非公開本文は公開treeにコピーしない。
@@ -94,6 +97,7 @@ dotfiles/
 | `etc/link.sh --ai-runtimes-only` | Codex/Cursor/Grok/共通指示/Gemini/Devin/DeepSeek Harnessを配布。WSLからはWindows Claudeのglobal entryと共通skillも配布するが、WSL側Claude native設定とOpenCode生成は対象外 |
 | `etc/sync-all.sh` | 全runtimeを配布して既存の照合を実行。最終行が `SYNC-ALL: COMPLETE` のときだけ全runtime反映済み。`link.sh` の部分モードは部分配布 |
 | `etc/set.sh` | OS 判定、GNOME Terminal カラー設定、ディレクトリ構成の整理 |
+| `etc/sync-zsh-plugins.sh` | `zsh-autosuggestions` / `zsh-syntax-highlighting` を配置（既存環境移行・個別更新用） |
 | `etc/load.sh` | OS 判定 (`is_osx`, `is_linux`)、テキスト操作、出力ヘルパー等のシェル関数 |
 | `etc/sync-mcp.sh` | `mcp-servers.json` を読み、`claude mcp add-json -s user` で `~/.claude.json` に登録。`install.sh` / `etc/init.sh` 末尾で自動実行 |
 | `etc/sync-opencode.sh` | AI workflow SSOTから有効なOpenCode設定directoryの`opencode.json` / `AGENTS.md`を生成。設定先は`OPENCODE_CONFIG_DIR`、`XDG_CONFIG_HOME/opencode`、`$HOME/.config/opencode`の優先順 |

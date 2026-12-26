@@ -84,4 +84,8 @@ if [ "${DOTFILES_INSTALL:-0}" = "1" ] && [ -f "$DOT_DIRECTORY/install.sh" ]; the
 fi
 
 sh "$DOT_DIRECTORY/etc/link.sh"
+if [ -f "$DOT_DIRECTORY/etc/sync-zsh-plugins.sh" ]; then
+    sh "$DOT_DIRECTORY/etc/sync-zsh-plugins.sh" \
+        || echo "[cloud-bootstrap] zsh plugins sync failed: deployment continues" >&2
+fi
 echo "[cloud-bootstrap] done (source: $DOT_DIRECTORY)"

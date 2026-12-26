@@ -19,6 +19,7 @@ export DEBIAN_FRONTEND=noninteractive
 sudo apt-get update -q
 sudo apt-get install -y -q --no-install-recommends \
     zsh tmux \
+    cmake build-essential \
     ripgrep fd-find bat colordiff tig fzf \
     unzip curl wget jq shellcheck
 
@@ -139,8 +140,11 @@ fi
 
 # ── 7. Zsh プラグイン ────────────────────────────────────────────────────
 log "Zsh プラグインのインストール"
-sh "${DOT_DIRECTORY}/etc/sync-zsh-plugins.sh" || true
-ok "Zsh プラグイン配置完了"
+if sh "${DOT_DIRECTORY}/etc/sync-zsh-plugins.sh"; then
+    ok "Zsh プラグイン配置完了"
+else
+    skip "Zsh プラグイン配置（後で sh ~/dotfiles/etc/sync-zsh-plugins.sh を実行してください）"
+fi
 
 # ── 8. dotfiles をリンク ──────────────────────────────────────────────────
 log "dotfiles をリンク"
