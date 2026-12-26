@@ -9,7 +9,6 @@ export LANG=ja_JP.UTF-8
 
 # パスを追加したい場合
 export PATH="$HOME/bin:$PATH"
-export PATH="$HOME/.tmux/plugins:$PATH"
 export XDG_CONFIG_HOME="$HOME/.config"
 export XDG_CACHE_HOME="$HOME/.cache"
 export XDG_LOCAL_HOME="$HOME/.local"
@@ -84,8 +83,6 @@ case "${OS}" in
 
         # for cuda for 2 GPUs
         export TF_MIN_GPU_MULTIPROCESSOR_COUNT=6
-
-        ZSH_AUTOSUGGEST_HIGHLIGHT_STYLE='fg=4'
     ;;
 esac
 
@@ -241,24 +238,6 @@ add-zsh-hook precmd _update_vcs_info_msg
 
 # RPROMPT=$RPROMPT"${vcs_info_msg_0_}"
 
-# zplugを読み込み
-export ZPLUG_CACHE_DIR="${ZPLUG_CACHE_DIR:-$HOME/.cache/zplug}"
-if [ "$(uname -s)" = 'Darwin' ]; then
-    if [ "$(uname -m)" = 'arm64' ]; then
-        export ZPLUG_HOME=/opt/homebrew/opt/zplug
-    else
-        export ZPLUG_HOME=/usr/local/opt/zplug
-    fi
-elif [ "$(uname -s)" = 'Linux' ]; then
-    export ZPLUG_HOME="$HOME/.zplug"
-fi
-if [ -f "$ZPLUG_HOME/init.zsh" ]; then
-    . "$ZPLUG_HOME/init.zsh"
-    . "$HOME/.zplugrc"
-else
-    echo "Warning: zplug is not installed ($ZPLUG_HOME/init.zsh not found)" >&2
-fi
-
 export DOT_REPO="https://github.com/coil_msp123/dotfiles.git"
 export DOT_DIR="$HOME/dotfiles"
 
@@ -367,6 +346,13 @@ fi
 # .NET SDK
 export PATH="/usr/local/share/dotnet:$PATH"
 export PATH="/opt/homebrew/opt/mysql-client/bin:$PATH"
+
+# Zsh plugins (installed via etc/sync-zsh-plugins.sh)
+ZSH_AUTOSUGGEST_HIGHLIGHT_STYLE='fg=4'
+_zsh_plugins_dir="${XDG_DATA_HOME:-$HOME/.local/share}/zsh/plugins"
+[ -f "$_zsh_plugins_dir/zsh-autosuggestions/zsh-autosuggestions.zsh" ] && source "$_zsh_plugins_dir/zsh-autosuggestions/zsh-autosuggestions.zsh"
+[ -f "$_zsh_plugins_dir/zsh-syntax-highlighting/zsh-syntax-highlighting.zsh" ] && source "$_zsh_plugins_dir/zsh-syntax-highlighting/zsh-syntax-highlighting.zsh"
+unset _zsh_plugins_dir
 
 # zoxide — 必ず .zshrc の末尾で初期化する。後続にコードがあると zoxide が
 # "detected a possible configuration issue" 警告を出すため（zoxide 公式指示）。

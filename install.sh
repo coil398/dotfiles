@@ -81,7 +81,7 @@ else
     ok "procs $(procs --version)"
 fi
 
-# ── 5. 追加ツール (zoxide, direnv, gh, tmux-mem-cpu-load) ────────────────
+# ── 5. 追加ツール (zoxide, direnv, gh) ───────────────────────────────────
 log "追加ツールのインストール"
 if ! has zoxide; then
     curl -sSfL https://raw.githubusercontent.com/ajeetdsouza/zoxide/main/install.sh | sh
@@ -137,29 +137,16 @@ else
     ok "mise $(mise --version)"
 fi
 
-# ── 7. zplug ─────────────────────────────────────────────────────────────
-log "zplug のインストール"
-if [ -d "${HOME}/.zplug" ]; then
-    skip "zplug は既にインストール済み"
-else
-    curl -sL --proto-redir -all,https \
-        https://raw.githubusercontent.com/zplug/installer/master/installer.zsh | zsh
-    ok "zplug インストール完了"
-fi
+# ── 7. Zsh プラグイン ────────────────────────────────────────────────────
+log "Zsh プラグインのインストール"
+sh "${DOT_DIRECTORY}/etc/sync-zsh-plugins.sh" || true
+ok "Zsh プラグイン配置完了"
 
 # ── 8. dotfiles をリンク ──────────────────────────────────────────────────
 log "dotfiles をリンク"
 sh "${DOT_DIRECTORY}/etc/link.sh"
 ok "dotfiles リンク完了"
 
-if [ -f "${DOT_DIRECTORY}/etc/sync-pstack.sh" ]; then
-    log "pstack を配置"
-    sh "${DOT_DIRECTORY}/etc/sync-pstack.sh" || true
-fi
-if [ -f "${DOT_DIRECTORY}/etc/sync-pstack-runtimes.sh" ]; then
-    log "pstack を Codex / Grok へ登録"
-    sh "${DOT_DIRECTORY}/etc/sync-pstack-runtimes.sh" || true
-fi
 if [ -f "${DOT_DIRECTORY}/etc/sync-gemini-task-mcp.sh" ]; then
     log "gemini-task-mcp を配置"
     sh "${DOT_DIRECTORY}/etc/sync-gemini-task-mcp.sh" || true

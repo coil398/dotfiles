@@ -5,9 +5,7 @@ brew install git
 brew install neovim
 brew install zsh
 brew install zsh-completions
-brew install zplug
 brew install tmux
-brew install tmux-mem-cpu-load
 brew install gitui
 brew install ripgrep
 brew install eza

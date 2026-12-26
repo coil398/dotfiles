@@ -12,7 +12,6 @@ case "${OS}" in
         ;;
 esac
 
-mv "$HOME/.enhancd" "$HOME/dotfiles/.enhancd" 2>/dev/null || true
 mv "$HOME/.cache" "$HOME/dotfiles/.cache" 2>/dev/null || true
 
 # Make setup non-destructive: avoid removing the entire ~/.config
@@ -32,3 +31,6 @@ fi
 if command -v nvim > /dev/null 2>&1; then
     nvim --headless "+Lazy! sync" +qa 2>/dev/null || true
 fi
+
+# Zsh プラグインを配置（zsh-autosuggestions / zsh-syntax-highlighting）
+sh "$SCRIPT_DIR/sync-zsh-plugins.sh" || true
