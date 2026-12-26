@@ -194,7 +194,7 @@ check_all() {
         check_target "$source" "$target" "file/$name" || status=1
     done
 
-    check_obsolete_format_link || status=1
+    check_obsolete_links || status=1
     check_managed_agents || status=1
 
     return "$status"
@@ -209,7 +209,7 @@ write_all() {
         return 1
     fi
 
-    remove_obsolete_format_link || status=1
+    remove_obsolete_links || status=1
 
     for name in $CODEX_ROOT_FILE_ALLOWLIST; do
         [ -f "$(managed_root_source "$name")" ] || continue
@@ -220,36 +220,65 @@ write_all() {
     return "$status"
 }
 
-is_obsolete_format_link() {
-    local target="$CODEX_RUNTIME_DIR/format.md" raw resolved_parent resolved
-    [ -L "$target" ] || return 1
+resolve_link_path() {
+    local target="$1" raw resolved parent suffix resolved_parent
     raw="$(readlink "$target")" || return 1
     case "$raw" in
         /*) resolved="$raw" ;;
         *) resolved="$(dirname "$target")/$raw" ;;
     esac
-    resolved_parent="$(CDPATH= cd -P "$(dirname "$resolved")" 2>/dev/null && pwd -P)" || return 1
-    [ "$resolved_parent/$(basename "$resolved")" = "$CODEX_SOURCE_DIR/format.md" ]
+    parent="$(dirname "$resolved")"
+    suffix="$(basename "$resolved")"
+    while [ ! -d "$parent" ]; do
+        [ "$parent" != "/" ] && [ "$parent" != "." ] || return 1
+        suffix="$(basename "$parent")/$suffix"
+        parent="$(dirname "$parent")"
+    done
+    resolved_parent="$(CDPATH= cd -P "$parent" 2>/dev/null && pwd -P)" || return 1
+    printf '%s/%s' "${resolved_parent%/}" "$suffix"
 }
 
-check_obsolete_format_link() {
-    if is_obsolete_format_link; then
-        error "obsolete generated format.md link remains: $CODEX_RUNTIME_DIR/format.md"
-        return 1
+is_obsolete_link() {
+    local rel="$1" target expected raw resolved
+    case "$rel" in
+        skills/*) [ ! -L "$CODEX_RUNTIME_DIR/skills" ] || return 1 ;;
+    esac
+    target="$CODEX_RUNTIME_DIR/$rel"
+    expected="$CODEX_SOURCE_DIR/$rel"
+    [ -L "$target" ] || return 1
+    raw="$(readlink "$target")" || return 1
+    if [ "$raw" = "$expected" ]; then
+        return 0
     fi
-    return 0
+    resolved="$(resolve_link_path "$target")" || return 1
+    [ "$resolved" = "$expected" ]
 }
 
-remove_obsolete_format_link() {
-    local target="$CODEX_RUNTIME_DIR/format.md"
-    if is_obsolete_format_link; then
-        if ! remove_link "$target"; then
-            error "failed to remove obsolete generated format.md link: $target"
-            return 1
+check_obsolete_links() {
+    local rel status=0
+    for rel in $CODEX_OBSOLETE_LINKS; do
+        if is_obsolete_link "$rel"; then
+            error "obsolete managed link remains: $CODEX_RUNTIME_DIR/$rel"
+            status=1
         fi
-        printf 'CODEX_RUNTIME_REMOVED: %s\n' "$target"
-    fi
-    return 0
+    done
+    return "$status"
+}
+
+remove_obsolete_links() {
+    local rel target status=0
+    for rel in $CODEX_OBSOLETE_LINKS; do
+        target="$CODEX_RUNTIME_DIR/$rel"
+        if is_obsolete_link "$rel"; then
+            if ! remove_link "$target"; then
+                error "failed to remove obsolete managed link: $target"
+                status=1
+                continue
+            fi
+            printf 'CODEX_RUNTIME_REMOVED: %s\n' "$target"
+        fi
+    done
+    return "$status"
 }
 
 is_allowed_root_file() {
@@ -268,7 +297,7 @@ check_one_file() {
     }
     check_target "$(managed_root_source "$name")" "$CODEX_RUNTIME_DIR/$name" "file/$name" || return $?
     if [ "$name" = "AGENTS.md" ]; then
-        check_obsolete_format_link
+        check_obsolete_links
     fi
 }
 
@@ -288,7 +317,7 @@ write_one_file() {
         migrate_generated_config || return $?
     fi
     if [ "$name" = "AGENTS.md" ]; then
-        remove_obsolete_format_link || return $?
+        remove_obsolete_links || return $?
     fi
     write_target "$managed_source" "$CODEX_RUNTIME_DIR/$name" "file/$name"
 }
@@ -324,6 +353,7 @@ CODEX_SOURCE_DIR="$DOT_DIRECTORY/.codex"
 CODEX_RUNTIME_DIR="${CODEX_HOME:-$HOME/.codex}"
 CODEX_ROOT_FILE_ALLOWLIST='config.toml AGENTS.md user-feedback-protocol.md dev-server.md root-delegation.md'
 CODEX_AGENT_FILE_ALLOWLIST='explorer.toml'
+CODEX_OBSOLETE_LINKS='format.md skills/codex skills/worker-delegation ui-ux-principles.md pir-handoff.md pir2-protocol.md subagent-permissions.md agent-delegation.md'
 
 backup_with_link_policy() {
     local backup_target_path="$1"

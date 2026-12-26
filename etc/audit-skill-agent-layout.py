@@ -427,6 +427,7 @@ def audit_live_cursor_home(dotfiles: Path, home: Path | None = None) -> int:
     label = "home"
     src_skills = dotfiles / ".cursor" / "skills"
     src_agents = dotfiles / ".cursor" / "agents"
+    shared_skills = dotfiles / ".agents" / "skills"
     home_root = Path.home() if home is None else home
     home_skills = home_root / ".cursor" / "skills"
     home_agents = home_root / ".cursor" / "agents"
@@ -457,13 +458,15 @@ def audit_live_cursor_home(dotfiles: Path, home: Path | None = None) -> int:
         else:
             emit(INFO, label, "cursor-home", "~/.cursor/agents absent (run etc/link.sh)")
 
-    if not src_skills.is_dir():
-        return fails
     if not home_skills.is_dir():
-        emit(INFO, label, "cursor-home", "~/.cursor/skills absent (run etc/link.sh)")
+        if src_skills.is_dir():
+            emit(INFO, label, "cursor-home", "~/.cursor/skills absent (run etc/link.sh)")
         return fails
 
-    for name in list_dirs(src_skills):
+    src_skill_names = set(list_dirs(src_skills)) if src_skills.is_dir() else set()
+    shared_skill_names = set(list_dirs(shared_skills)) if shared_skills.is_dir() else set()
+
+    for name in sorted(src_skill_names):
         src_md = src_skills / name / "SKILL.md"
         home_md = home_skills / name / "SKILL.md"
         if not src_md.is_file():
@@ -474,6 +477,26 @@ def audit_live_cursor_home(dotfiles: Path, home: Path | None = None) -> int:
             continue
         if home_md.read_text(encoding="utf-8") != src_md.read_text(encoding="utf-8"):
             emit(FAIL, label, "cursor-home", f"~/.cursor/skills/{name}/SKILL.md differs from SSOT")
+            fails += 1
+
+    for name in list_dirs(home_skills):
+        if name.startswith("private-"):
+            continue
+        if name.startswith("cursor-"):
+            emit(
+                FAIL,
+                label,
+                "cursor-home",
+                f"~/.cursor/skills/{name} legacy cursor-* directory",
+            )
+            fails += 1
+        elif name in shared_skill_names and name not in src_skill_names:
+            emit(
+                FAIL,
+                label,
+                "cursor-home",
+                f"~/.cursor/skills/{name} stale shared skill materialize (shadows .agents/skills/{name})",
+            )
             fails += 1
     return fails
 

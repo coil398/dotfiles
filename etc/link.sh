@@ -856,9 +856,6 @@ deploy_windows_claude_instructions() {
     if ! materialize_managed_file "$DOT_DIRECTORY/.claude/skills/codex/SKILL.md" "$windows_claude_dir/skills/codex/SKILL.md" "Windows Claude Codex skill"; then
         return 1
     fi
-    if ! materialize_managed_file "$DOT_DIRECTORY/.claude/skills/agy/SKILL.md" "$windows_claude_dir/skills/agy/SKILL.md" "Windows Claude agy skill"; then
-        return 1
-    fi
     for package in delegation pir2 epic ir debug research reviewer tester deepplan deepthink brainstorm review-pr walkthrough code-review-guidance agy; do
         if ! materialize_cursor_skill "$DOT_DIRECTORY/.claude/skills/$package" "$windows_claude_dir/skills/$package"; then
             return 1
@@ -1015,6 +1012,15 @@ deploy_grok_global_rule() {
     link_file "$source" "$target"
 }
 
+cleanup_obsolete_claude_links() {
+    local obsolete_claude_file
+    for obsolete_claude_file in format.md ui-ux-principles.md pir-handoff.md pir2-protocol.md agent-delegation.md; do
+        if ! remove_link_if_points_to_source "$DOT_DIRECTORY/.claude/$obsolete_claude_file" "$HOME/.claude/$obsolete_claude_file"; then
+            return 1
+        fi
+    done
+}
+
 deploy_global_instructions() {
     local common_source="$DOT_DIRECTORY/.agents/global-instructions.md"
     local codex_runtime_dir="${CODEX_HOME:-$HOME/.codex}"
@@ -1033,7 +1039,7 @@ deploy_global_instructions() {
         echo "[link.sh] error: Claude global entry deployment failed" >&2
         return 1
     fi
-    if ! remove_link_if_points_to_source "$DOT_DIRECTORY/.claude/format.md" "$HOME/.claude/format.md"; then
+    if ! cleanup_obsolete_claude_links; then
         return 1
     fi
 
@@ -1486,6 +1492,19 @@ if ! deploy_xdg_config_entries; then
     exit 1
 fi
 
+for obsolete_dotfile in .vimrc .zplugrc; do
+    if ! remove_link_if_points_to_source "$DOT_DIRECTORY/$obsolete_dotfile" "$HOME/$obsolete_dotfile"; then
+        echo "[link.sh] error: obsolete dotfile link cleanup failed: $obsolete_dotfile" >&2
+        exit 1
+    fi
+done
+if [ -d "$HOME/.config" ] && [ ! -L "$HOME/.config" ]; then
+    if ! remove_link_if_points_to_source "$DOT_DIRECTORY/.config/coc" "$HOME/.config/coc"; then
+        echo "[link.sh] error: obsolete XDG config link cleanup failed: coc" >&2
+        exit 1
+    fi
+fi
+
 link_file "$DOT_DIRECTORY/.tmux/.tmux.conf" "$HOME/.tmux.conf"
 if [ "$(uname)" = "Darwin" ]; then
     link_file "$DOT_DIRECTORY/.tmux/.tmux.conf.mac" "$HOME/.tmux.conf.mac"
@@ -1501,8 +1520,8 @@ for claude_file in settings.json CLAUDE.md user-feedback-protocol.md dev-server.
         link_file "$DOT_DIRECTORY/.claude/$claude_file" "$HOME/.claude/$claude_file"
     fi
 done
-if ! remove_link_if_points_to_source "$DOT_DIRECTORY/.claude/format.md" "$HOME/.claude/format.md"; then
-    echo "[link.sh] error: obsolete Claude format link cleanup failed" >&2
+if ! cleanup_obsolete_claude_links; then
+    echo "[link.sh] error: obsolete Claude link cleanup failed" >&2
     exit 1
 fi
 if ! deploy_claude_support_dirs; then

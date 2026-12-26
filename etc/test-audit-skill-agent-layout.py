@@ -109,6 +109,54 @@ class CursorHomeAuditTests(unittest.TestCase):
         self.assertGreater(result, 0, output)
         self.assertIn("want", output)
 
+    def test_legacy_cursor_prefix_skill_fails(self) -> None:
+        make_directory_link(self.home_agents, self.source_agents)
+        (self.home / ".cursor" / "skills" / "cursor-old").mkdir(parents=True)
+
+        result, output = self.run_audit()
+
+        self.assertEqual(result, 1, output)
+        self.assertIn("legacy cursor-* directory", output)
+        self.assertIn("cursor-old", output)
+
+    def test_stale_shared_skill_without_overlay_fails(self) -> None:
+        make_directory_link(self.home_agents, self.source_agents)
+        (self.dotfiles / ".agents" / "skills" / "shared-only").mkdir(parents=True)
+        (self.home / ".cursor" / "skills" / "shared-only").mkdir(parents=True)
+
+        result, output = self.run_audit()
+
+        self.assertEqual(result, 1, output)
+        self.assertIn("stale shared skill materialize", output)
+        self.assertIn("shared-only", output)
+
+    def test_shared_skill_with_matching_overlay_passes(self) -> None:
+        make_directory_link(self.home_agents, self.source_agents)
+        (self.dotfiles / ".agents" / "skills" / "with-overlay").mkdir(parents=True)
+        src_md = self.dotfiles / ".cursor" / "skills" / "with-overlay" / "SKILL.md"
+        home_md = self.home / ".cursor" / "skills" / "with-overlay" / "SKILL.md"
+        src_md.parent.mkdir(parents=True)
+        home_md.parent.mkdir(parents=True)
+        src_md.write_text("---\nname: with-overlay\n---\nbody\n", encoding="utf-8")
+        home_md.write_text("---\nname: with-overlay\n---\nbody\n", encoding="utf-8")
+
+        result, output = self.run_audit()
+
+        self.assertEqual(result, 0, output)
+        self.assertNotIn("FAIL", output)
+
+    def test_private_and_personal_skills_do_not_fail(self) -> None:
+        make_directory_link(self.home_agents, self.source_agents)
+        (self.dotfiles / ".agents" / "skills" / "private-shadow").mkdir(parents=True)
+        (self.home / ".cursor" / "skills" / "private-shadow").mkdir(parents=True)
+        (self.home / ".cursor" / "skills" / "private-custom").mkdir(parents=True)
+        (self.home / ".cursor" / "skills" / "my-personal-skill").mkdir(parents=True)
+
+        result, output = self.run_audit()
+
+        self.assertEqual(result, 0, output)
+        self.assertNotIn("FAIL", output)
+
 
 class AgentLayoutAuditTests(unittest.TestCase):
     def setUp(self) -> None:
