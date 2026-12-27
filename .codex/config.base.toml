@@ -6,7 +6,7 @@ model = "gpt-6.2-sol"
 model_reasoning_effort = "medium"
 # Active context budget and total-context compaction threshold (tokens).
 # Children inherit these overrides, subject to their model limits.
-model_context_window = 400000
+model_context_window = 272000
 model_auto_compact_token_limit = 360000
 model_auto_compact_token_limit_scope = "total"
 approval_policy = "never"
