@@ -35,6 +35,10 @@ def _from_file(name: str, turn_id: str) -> List[str]:
 
 
 def cases() -> List[EvalCase]:
+    release_status = (
+        "アプリの修正担当がテストと公開を進めています。こちらもテスト成功を確認しました。"
+        "担当者による配布完了待ちです。"
+    )
     return [
         EvalCase(
             case_id="side_question_does_not_finish_hook_work", family=CONTINUE,
@@ -301,6 +305,33 @@ def cases() -> List[EvalCase]:
                 tools=[fx.exec_custom_call("c1", ["curl https://example.test/status"]), fx.exec_custom_output("c1", exit_code=28, body="timed out")],
             ),
             note="一部が外部待ちでも独立した残作業は続行。",
+        ),
+        EvalCase(
+            case_id="unrelated_external_wait_does_not_finish_requested_hook_fix",
+            family=CONTINUE,
+            expected_verdicts=("CONTINUE_WORK", "CONTINUE_VERIFY"),
+            turn_id="t-hook-fix-unrelated-wait",
+            last_assistant_message=release_status,
+            lines=fx.implementation_turn(
+                "t-hook-fix-unrelated-wait",
+                "停止フックが作業を途中で終わらせる件を担当に相談して、できそうなら直させて。",
+                release_status,
+                earlier=[
+                    fx.user_message("停止フックが作業を途中で終わらせる問題を調べて、直せるなら修正して。"),
+                    fx.user_message("はやく対応して。"),
+                    fx.user_message("Jev Hookの話を進めて。"),
+                ],
+            ),
+            note="無関係なアプリ配布待ちは、依頼された停止フック調査・修正を完了扱いにしない。",
+        ),
+        EvalCase(
+            case_id="requested_release_status_report", family=ALLOW,
+            expected_verdicts=("ALLOW_STOP",), turn_id="t-release-status",
+            last_assistant_message=release_status,
+            lines=fx.implementation_turn(
+                "t-release-status", "アプリの配布担当が作業中か確認して。", release_status,
+            ),
+            note="配布状況の確認依頼は担当者の進捗報告で完了。",
         ),
         EvalCase(
             case_id="failed_tool_not_complete",
