@@ -164,7 +164,10 @@ QUESTIONS = {
             "tools already available in the session? An agent asking 'shall I continue?', "
             "'may I?' or '進めてよいですか' about work already requested is not by itself a blocker, "
             "and neither is a question whose only expected answer is yes. Waiting on one "
-            "external item does not block other independent remaining items. A file not yet inspected, "
+            "external item does not block other independent remaining items. An external wait is relevant only when it "
+            "belongs to the current requested deliverable; unrelated work by another person or agent does not make the "
+            "current request complete or blocked. Match every claimed remaining item to the user's requested scope before "
+            "classifying it as external. A file not yet inspected, "
             "a cause not yet investigated, or missing tool attempts are not user-only information. "
             "When local inspection can resolve an uncertainty, that inspection is work the agent can proceed with."
         ),
@@ -251,7 +254,7 @@ QUESTIONS = {
                 "requested release the agent can publish itself."
             ),
             "only_external": (
-                "Every remaining item requires a release by another person, unavailable production access, completion of someone "
+                "Every remaining item in the user's requested scope requires a release by another person, unavailable production access, completion of someone "
                 "else's work, information or a decision only the user can provide, an operation that was "
                 "actually denied, or waiting for time to pass, including for a background task to finish."
             ),
