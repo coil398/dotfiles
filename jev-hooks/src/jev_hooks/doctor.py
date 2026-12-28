@@ -66,26 +66,16 @@ def _antigravity_registration(lines: List[str]) -> None:
         config = {}
     if not isinstance(config, dict):
         config = {}
-    for group_name, event, script in (
-        ("jev-stop-guard", "Stop", "hook.sh"),
-        ("jev-permission-policy", "PreToolUse", "permission-launcher.sh"),
-    ):
-        group = config.get(group_name)
-        entries = group.get(event) if isinstance(group, dict) and group.get("enabled") is not False else None
-        handlers = entries if isinstance(entries, list) else []
-        if event == "PreToolUse":
-            handlers = [
-                handler
-                for entry in handlers if isinstance(entry, dict) and isinstance(entry.get("hooks"), list)
-                for handler in entry["hooks"]
-            ]
-        registered = any(
-            isinstance(handler, dict) and handler.get("type", "command") == "command"
-            and isinstance(handler.get("command"), str) and script in handler["command"]
-            for handler in handlers
-        )
-        status = "registered" if registered else "NOT registered"
-        lines.append(f"antigravity {event:<5}: {status} ({path})")
+    group = config.get("jev-stop-guard")
+    entries = group.get("Stop") if isinstance(group, dict) and group.get("enabled") is not False else None
+    handlers = entries if isinstance(entries, list) else []
+    registered = any(
+        isinstance(handler, dict) and handler.get("type", "command") == "command"
+        and isinstance(handler.get("command"), str) and _HOOK_SCRIPT in handler["command"]
+        for handler in handlers
+    )
+    status = "registered" if registered else "NOT registered"
+    lines.append(f"antigravity Stop : {status} ({path})")
 
 
 def doctor(out: Any) -> int:

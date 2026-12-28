@@ -93,17 +93,19 @@ class DoctorTests(unittest.TestCase):
     def test_doctor_detects_antigravity_hook_registrations(self) -> None:
         path = self.root / ".gemini/config/hooks.json"
         path.parent.mkdir(parents=True)
-        for stop, permission, stop_status, permission_status in (
-            ("custom", "custom", "NOT registered", "NOT registered"),
-            ("bash ~/.gemini/config/scripts/jev-hook.sh", "custom", "registered", "NOT registered"),
-            ("custom", "bash /checkout/jev-hooks/permission-launcher.sh antigravity", "NOT registered", "registered"),
-            ("sh /checkout/jev-hooks/hook.sh antigravity", "bash ~/.gemini/config/scripts/permission-launcher.sh", "registered", "registered"),
+        for config, stop_status in (
+            ({"jev-stop-guard": {"Stop": [{"type": "command", "command": "custom"}]}}, "NOT registered"),
+            ({"jev-stop-guard": {"Stop": [{"type": "command", "command": "bash ~/.gemini/config/scripts/jev-hook.sh"}]}}, "registered"),
+            (
+                {
+                    "jev-stop-guard": {"Stop": [{"type": "command", "command": "sh /checkout/jev-hooks/hook.sh antigravity"}]},
+                    "jev-permission-policy": {"PreToolUse": [{"matcher": "", "hooks": [{"type": "command", "command": "bash ~/.gemini/config/scripts/permission-launcher.sh"}]}]},
+                },
+                "registered",
+            ),
         ):
-            with self.subTest(stop=stop, permission=permission):
-                path.write_text(json.dumps({
-                    "jev-stop-guard": {"Stop": [{"type": "command", "command": stop}]},
-                    "jev-permission-policy": {"PreToolUse": [{"matcher": "", "hooks": [{"type": "command", "command": permission}]}]},
-                }))
+            with self.subTest(config=config):
+                path.write_text(json.dumps(config))
                 output = io.StringIO()
                 with (
                     patch("jev_hooks.doctor.Path.home", return_value=self.root),
@@ -113,7 +115,7 @@ class DoctorTests(unittest.TestCase):
                 ):
                     self.assertEqual(doctor(output), 0)
                 self.assertIn(f"antigravity Stop : {stop_status} ({path})", output.getvalue())
-                self.assertIn(f"antigravity PreToolUse: {permission_status} ({path})", output.getvalue())
+                self.assertNotIn("antigravity PreToolUse", output.getvalue())
 
 
 if __name__ == "__main__":

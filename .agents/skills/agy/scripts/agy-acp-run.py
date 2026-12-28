@@ -123,6 +123,9 @@ class AcpClient:
             env["AGY_DELEGATED_BY_RUNNER"] = "1"
         else:
             env.pop("AGY_DELEGATED_BY_RUNNER", None)
+        if provider == "claude":
+            env.pop("ANTHROPIC_API_KEY", None)
+            env.pop("ANTHROPIC_AUTH_TOKEN", None)
         self.proc = subprocess.Popen(
             acp_command, cwd=cwd, env=env, text=True, encoding="utf-8",
             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=sys.stderr,

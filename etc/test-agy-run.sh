@@ -143,7 +143,10 @@ def update(update_kind, **fields):
 
 assert sys.argv[1:] == ["-y", "@agentclientprotocol/claude-agent-acp@0.113.0"], sys.argv
 note(event="claude_start", argv=sys.argv[1:], cwd=os.getcwd(),
-     delegated=os.environ.get("AGY_DELEGATED_BY_RUNNER"))
+     delegated=os.environ.get("AGY_DELEGATED_BY_RUNNER"),
+     anthropic_api_key=os.environ.get("ANTHROPIC_API_KEY"),
+     anthropic_auth_token=os.environ.get("ANTHROPIC_AUTH_TOKEN"),
+     claude_oauth_token=os.environ.get("CLAUDE_CODE_OAUTH_TOKEN"))
 config = {"model": "default", "effort": "default", "mode": "auto"}
 for line in sys.stdin:
     message = json.loads(line)
@@ -257,7 +260,9 @@ assert sys.argv[1:] == ["acp"], sys.argv
 note(event="opencode_start", argv=sys.argv[1:], cwd=os.getcwd(),
      acp_backend=os.environ.get("ACP_BACKEND"),
      delegated=os.environ.get("AGY_DELEGATED_BY_RUNNER"),
-     autosync_skip=os.environ.get("DOTFILES_AUTOSYNC_SKIP"))
+     autosync_skip=os.environ.get("DOTFILES_AUTOSYNC_SKIP"),
+     anthropic_api_key=os.environ.get("ANTHROPIC_API_KEY"),
+     anthropic_auth_token=os.environ.get("ANTHROPIC_AUTH_TOKEN"))
 config = {"model": "default", "mode": "plan"}
 has_effort = False
 for line in sys.stdin:
@@ -835,6 +840,35 @@ ext_link_bin.mkdir()
 code, s = run("cli-symlink-into-cwd", path=str(ext_link_bin))
 check("symlink outside --cwd pointing inside --cwd rejected",
       code == 5 and s["wait_status"] == "invocation_error", s)
+
+# 20. Claude ACP strips inherited Anthropic API-key env vars while keeping OAuth and other providers.
+code, s = run("claude-env-strip", "--provider", "claude", "--effort", "high", model="opus",
+              extra_env={
+                  "FAKE_CLAUDE_SCENARIO": "ok",
+                  "ANTHROPIC_API_KEY": "sk-parent-key",
+                  "ANTHROPIC_AUTH_TOKEN": "tok-parent-auth",
+                  "CLAUDE_CODE_OAUTH_TOKEN": "oauth-keep",
+              })
+claude_env_start = [r for r in records() if r.get("event") == "claude_start"][-1]
+check("claude strips Anthropic API key env vars and preserves OAuth token",
+      code == 0
+      and claude_env_start["anthropic_api_key"] is None
+      and claude_env_start["anthropic_auth_token"] is None
+      and claude_env_start["claude_oauth_token"] == "oauth-keep",
+      (code, claude_env_start))
+
+code, s = run("opencode-env-keep", "--provider", "opencode", mode="plan",
+              model="ollama-cloud/gpt-oss:120b",
+              extra_env={
+                  "ANTHROPIC_API_KEY": "sk-parent-key",
+                  "ANTHROPIC_AUTH_TOKEN": "tok-parent-auth",
+              })
+oc_env_start = [r for r in records() if r.get("event") == "opencode_start"][-1]
+check("non-claude provider preserves Anthropic API key env vars",
+      code == 0
+      and oc_env_start["anthropic_api_key"] == "sk-parent-key"
+      and oc_env_start["anthropic_auth_token"] == "tok-parent-auth",
+      (code, oc_env_start))
 
 print("ALL PASS")
 PY

@@ -8,8 +8,8 @@
 
 - Fable: `deepthink` の熟考担当。`dotfiles:claude` の「熟考」
 - Astra: 幅広い設計相談・レビュー。`dotfiles:codex` の `architecture` / `review_wide`。Codex枠が尽きたらClaudeの両枠のどちらかが残っていればOpus、Claudeの両枠も尽きたらCarbon（`consult`）
-- Opus: 相談・反証・独立レビュー。`dotfiles:claude` の「一般相談・第二意見」「前提検証・反証」「独立レビュー」。Claudeの両枠が尽きたらCodex枠がある場合は相談・反証はSol（`dotfiles:codex` の `expert`、設計・広範囲ならAstra `architecture`）、独立レビューはSol（`review`、広範囲ならAstra `review_wide`）、Codex枠も尽きたらCarbon（`consult`）
-- Carbon: 第二意見。Claudeの両枠とCodex枠がどちらも尽きたときは、共有 `agy` Skillの `consult` で相談・反証・独立レビュー・設計相談・熟考を担う最終フォールバック。探索はHaikuのClaude Code枠とLunaのCodex枠がどちらも尽きたときに `consult_light` を担う
+- Opus: 相談・反証・独立レビュー。`dotfiles:claude` の「一般相談・第二意見」「前提検証・反証」「独立レビュー」。相談・反証はClaudeの両枠（GoogleのClaude枠を先に使い、枯渇時はClaude Code枠）を使い、両方尽きたらCodex枠がある場合はSol（`dotfiles:codex` の `expert`、設計・広範囲ならAstra `architecture`）、Codex枠も尽きたらCarbon（`consult`）。独立レビューはClaude Code枠（`--provider claude`）のみを使い、Claude Code枠が尽きたらCodex枠がある場合はSol（`review`、広範囲ならAstra `review_wide`）、Codex枠も尽きたらCarbon（`consult`）
+- Carbon: 第二意見。Claudeの両枠とCodex枠がどちらも尽きたときは、共有 `agy` Skillの `consult` で相談・反証・独立レビュー・設計相談・熟考を担う最終フォールバック。探索はHaikuのClaude Code枠とLunaのCodex枠がどちらも尽きたときに `consult_light` を担う。`agy models` の一覧に `gemini-4-carbon-*` が無い環境では、`consult` に `gemini-4-hydrogen-high`、`consult_light` に `gemini-4-hydrogen-medium` を使う
 - Lunaは手順まで決まった実装、Solは原因・設計の判断を伴う実装。`dotfiles:codex` の「範囲を決めた実装」（`worker` / `expert`）。
 - Sonnetは目的・完了条件が決まり、既存パターン内で手順を任せる実装。`dotfiles:claude` の「範囲を決めた実装」。
 - Claudeの実装はGoogleのClaude枠を先に使い、枯渇時はClaude Codeへ。Codex枠が尽きたらLunaの作業はSonnet、Solの作業はOpus。Claudeの両枠が尽きたらSonnetの作業はSol。Codex枠とClaudeの両枠が尽きたら共有 `agy` SkillでHelium high / autoを使い、Sol相当の難所はHelium xhigh / autoにします。
@@ -20,7 +20,7 @@
 
 作業を分けるときは、各単位を1つの関心事とし、他の単位と重ならないファイル範囲を割り当てます。担当者が単独で実行できる確認コマンドを定め、親の会話文脈がなくても依頼文だけで作業できる内容にします。親が完了条件を書けない単位はLuna・Sonnetに渡さず、先に調査を切り出すかSolに渡します。並列化は、書き込むファイル、共有契約、生成物、実装順序が競合しない場合に限ります。競合する作業は1人にまとめるか直列にします。前提違いが返ったら、担当者に範囲を広げさせず、親が計画を直します。計画の反証をOpusの「前提検証・反証」に依頼するときは、分割案（単位・担当・完了条件）も渡します。分割・引き継ぎは `~/.agents/skills/delegation/references/implementation-delegation.md` に従います。
 
-実装を受け入れる前に、実装担当とは別の担当者による独立レビューを必ず行います。通常はOpusに `dotfiles:claude` の「独立レビュー」を依頼します。Claudeの両枠が尽きたらCodex枠がある場合はSol（設計・広範囲ならAstra）、Codex枠も尽きたらCarbon（`consult`）を使います。共有 `reviewer` の2体構成でClaudeの両枠またはCodex枠の片方が尽きた場合は、モデル未指定の枠に限って欠けた側をCarbon（`consult`）で補い、明示されたモデルを起動できない場合は未完了として返します。Claudeの両枠とCodex枠がどちらも尽きた場合はCarbon単独の独立評価として受け入れます。代替モデル・体数と理由を結果に記します。親が実行したテスト・確認の結果を依頼に含めます。大きい差分、またはsecurity・データ・並行処理に関わる高リスクの差分は、受け入れ前にAstraへ `dotfiles:codex` の `review_wide` による最終監査を原則1回依頼します。依頼では現実に成立する重大な実害に絞り、理論上の端のケースを完了阻害にしないよう明示します。Astraの指摘を修正した後はAstraによる再監査を反復せず、親が実差分とテストで確認して収束させます（大きな設計変更を伴う場合を除く）。Codex枠が尽きたらClaudeの両枠のどちらかが残っていればOpus、Claudeの両枠も尽きたらCarbon（`consult`）を使います。それ以外の差分にはAstraの最終監査を使いません。
+実装を受け入れる前に、実装担当とは別の担当者による独立レビューを必ず行います。通常はOpusに `dotfiles:claude` の「独立レビュー」（Claude Code枠、`--provider claude`）を依頼します。Claude Code枠が尽きたらCodex枠がある場合はSol（設計・広範囲ならAstra）、Codex枠も尽きたらCarbon（`consult`）を使います。共有 `reviewer` の2体構成でOpusのClaude Code枠またはCodex枠の片方が尽きた場合は、モデル未指定の枠に限って欠けた側をCarbon（`consult`）で補い、明示されたモデルを起動できない場合は未完了として返します。OpusのClaude Code枠とCodex枠がどちらも尽きた場合はCarbon単独の独立評価として受け入れます。代替モデル・体数と理由を結果に記します。親が実行したテスト・確認の結果を依頼に含めます。大きい差分、またはsecurity・データ・並行処理に関わる高リスクの差分は、受け入れ前にAstraへ `dotfiles:codex` の `review_wide` による最終監査を原則1回依頼します。依頼では現実に成立する重大な実害に絞り、理論上の端のケースを完了阻害にしないよう明示します。Astraの指摘を修正した後はAstraによる再監査を反復せず、親が実差分とテストで確認して収束させます（大きな設計変更を伴う場合を除く）。Codex枠が尽きたらClaudeの両枠のどちらかが残っていればOpus、Claudeの両枠も尽きたらCarbon（`consult`）を使います。それ以外の差分にはAstraの最終監査を使いません。
 
 独立レビュー・最終監査と修正の反復上限、2周目以降のスコープ限定、および既PASS評価者の再実行省略は `~/.agents/skills/delegation/references/implementation-delegation.md` の「再実装」に従います。
 

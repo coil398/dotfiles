@@ -1,6 +1,6 @@
 ---
 name: claude
-description: "独立レビューは Claude Code CLI で直接行う。熟考、相談、探索、前提検証・反証、範囲を決めた実装は共有 runner で委譲する。"
+description: "Claude Codeへ熟考、相談、探索、独立レビュー、前提検証・反証、範囲を決めた実装を共有 runner（agy-run.py）で委譲する。"
 ---
 
 # /claude：Claude Code への相談と実装委譲
@@ -13,11 +13,11 @@ description: "独立レビューは Claude Code CLI で直接行う。熟考、�
 
 ## 独立レビュー
 
-[独立レビューの手順](references/use-cases.md#独立レビュー)に従い、Claude Code CLI を直接起動します。Google 枠の照会、共有 agy runner、ACP を経由しません。再レビューも同じ手順です。
+[独立レビューの手順](references/use-cases.md#独立レビュー)に従い、共有 agy runner（`agy-run.py`）を `--provider claude --model opus --effort high --mode plan` で直接起動します。Google 枠の `agy --mode plan` は `git diff` などのコマンド実行を拒否するため、独立レビューでは `fable`・`haiku` と同様に Google 枠を使わず Claude Code ACP を直接使います。再レビューも同じ手順です。
 
-## レビュー以外の経路
+## 起動経路
 
-Google枠にない `fable` と `haiku` は常に `--provider claude` で起動します。`opus` / `sonnet` の起動前に `AGY_CLI_DISABLE_AUTO_UPDATE=1 agy -p "/usage" --output-format json` を実行し、`command.data.groups[]` から `name` が `Claude and GPT models` のgroupを見つけ、その `3p-weekly` と `3p-5h` の `remaining_fraction` を確認します。このprint modeのslash commandは使用量を読み取るだけで、modelを呼びません。
+Google枠にない `fable` と `haiku`、および独立レビューの `opus` は常に `--provider claude` で起動します。独立レビュー以外の `opus` / `sonnet` の起動前に `AGY_CLI_DISABLE_AUTO_UPDATE=1 agy -p "/usage" --output-format json` を実行し、`command.data.groups[]` から `name` が `Claude and GPT models` のgroupを見つけ、その `3p-weekly` と `3p-5h` の `remaining_fraction` を確認します。このprint modeのslash commandは使用量を読み取るだけで、modelを呼びません。
 
 - 両方が0より大きい場合はGoogle枠を使います。共有agy runnerを `--provider agy` で起動し、用途別カタログの `opus` / `sonnet` とeffortを `claude-opus-5-6-<effort>` / `claude-sonnet-5-6-<effort>` に読み替えます。effortは `low`、`medium`、`high` から選び、`xhigh` / `max` は `high` にします。effortはmodel IDに含め、`--effort` は付けません。
 - どちらかの残量が0なら `--provider claude` で起動します。
@@ -42,7 +42,7 @@ GoogleのClaude枠とClaude Code枠をまとめて事前確認する場合は `~
 
 ## 相談の境界と結果
 
-相談・前提検証は対象を編集せず、runnerを `--mode plan` で起動します。結果の返却形式と受入境界は用途別カタログに従います。相談結果は受入判定や実装完了の証拠ではありません。
+相談・前提検証・独立レビューは対象を編集せず、runnerを `--mode plan` で起動します。結果の返却形式と受入境界は用途別カタログに従います。相談結果は受入判定や実装完了の証拠ではありません。
 
 探索は `--mode default` で起動し、対象を編集しません。
 

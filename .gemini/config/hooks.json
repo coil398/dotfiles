@@ -7,19 +7,5 @@
         "timeout": 10
       }
     ]
-  },
-  "jev-permission-policy": {
-    "PreToolUse": [
-      {
-        "matcher": "run_command|edit_file|write_file|replace_file_content|multi_replace_file_content|write_to_file|read_file|view_file|call_mcp_tool|browser_.*",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "bash ~/.gemini/config/scripts/permission-launcher.sh",
-            "timeout": 20
-          }
-        ]
-      }
-    ]
   }
 }

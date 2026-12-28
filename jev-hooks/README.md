@@ -1,6 +1,6 @@
 # Jev hooks
 
-コーディングエージェントの完了・質問・再試行・差分を、TypeSafe Jevの構造化判定で補助します。ツールへの助言とAntigravityの許可判定を提供します。Stopは、現ターンを主な評価対象とし、直近4件までのユーザー依頼を文脈として扱います。作業の継続・完了判定には`remaining_work`のconfidence閾値を使い、「作業が残っている」と「検証が残っている」に答えが割れたときは、`blocker`が閾値以上のconfidenceで「進められる」なら、両方を合わせた「未完了」のconfidenceで継続を判定します。`blocker`や`offered_action`などの判定はそれぞれの閾値に従います。依頼済み成果物が未提出で続行可能と判定した場合は、回数制限付きで継続します。過去ターンの実行記録は現ターンの記録に含まれないため、現ターンのツール実行がないことだけを過去の作業の未完了根拠にしません。最終回答が未完了項目を認めていても、別の許可済み作業が残れば継続します。依頼の対象と報告内容を照合し、別件の配布待ちを理由に作業を終えないよう判定します。実アクセス拒否で全ての調査経路が尽きている場合は、拒否された操作を別手段で再試行せず阻害理由を報告します。新しい通常turnでは継続回数をリセットし、継続中に挿入した内部hook promptは新しいユーザーturnとして数えません。「進めてよいですか」のような依頼済み作業への確認だけで止まった場合も続行させます。ユーザーが「できる？」「やるべき？」と尋ね、最後の返答が実行できる・実行した方がよいと判断したうえで「進めますか？」と確認して止まった場合も、確認せずに実行させます。複数案から好みを選ぶ判断や、削除・本番変更・外部送信など取り消せない操作の確認では、閾値以上のconfidenceでユーザー選択・破壊的操作確認と判定した場合に停止を許可します。最後の返答が「まだ確かめていない」点を挙げ、そのうち手元のファイル・コマンド・テスト・ローカル環境で確かめられるものがあるとモデルが判断した場合も、確かめてから終えるよう続行させます。別環境・別DBなど手元で再現できない点だけなら止めません。接続・ツール・コマンド・やり方が一度うまくいかなかっただけで依頼作業を諦めて止まった場合は、同じ正規の経路での確認し直し（ツールの有無の確認、再接続、再実行）と、許可済みの正規の別手段での再試行を指示して続行させます。迂回の禁止や確認を出さない指示は諦めてよい理由として扱わず、正規の経路で再試行しても具体的なエラーが続く場合、実際の権限拒否、ユーザーにしかできない操作の場合は止めます。この理由での続行は1依頼あたり2回までです。続行は他の理由と合わせて1つの依頼あたり`JEV_HOOKS_MAX_CONTINUATIONS`回までです。Codex hookは連続継続上限20回、confidence threshold 0.5を使用します。
+コーディングエージェントの完了・質問・再試行・差分を、TypeSafe Jevの構造化判定で補助します。ツールへの助言とClaude Codeの許可判定を提供します。Stopは、現ターンを主な評価対象とし、直近4件までのユーザー依頼を文脈として扱います。作業の継続・完了判定には`remaining_work`のconfidence閾値を使い、「作業が残っている」と「検証が残っている」に答えが割れたときは、`blocker`が閾値以上のconfidenceで「進められる」なら、両方を合わせた「未完了」のconfidenceで継続を判定します。`blocker`や`offered_action`などの判定はそれぞれの閾値に従います。依頼済み成果物が未提出で続行可能と判定した場合は、回数制限付きで継続します。過去ターンの実行記録は現ターンの記録に含まれないため、現ターンのツール実行がないことだけを過去の作業の未完了根拠にしません。最終回答が未完了項目を認めていても、別の許可済み作業が残れば継続します。依頼の対象と報告内容を照合し、別件の配布待ちを理由に作業を終えないよう判定します。実アクセス拒否で全ての調査経路が尽きている場合は、拒否された操作を別手段で再試行せず阻害理由を報告します。新しい通常turnでは継続回数をリセットし、継続中に挿入した内部hook promptは新しいユーザーturnとして数えません。「進めてよいですか」のような依頼済み作業への確認だけで止まった場合も続行させます。ユーザーが「できる？」「やるべき？」と尋ね、最後の返答が実行できる・実行した方がよいと判断したうえで「進めますか？」と確認して止まった場合も、確認せずに実行させます。複数案から好みを選ぶ判断や、削除・本番変更・外部送信など取り消せない操作の確認では、閾値以上のconfidenceでユーザー選択・破壊的操作確認と判定した場合に停止を許可します。最後の返答が「まだ確かめていない」点を挙げ、そのうち手元のファイル・コマンド・テスト・ローカル環境で確かめられるものがあるとモデルが判断した場合も、確かめてから終えるよう続行させます。別環境・別DBなど手元で再現できない点だけなら止めません。接続・ツール・コマンド・やり方が一度うまくいかなかっただけで依頼作業を諦めて止まった場合は、同じ正規の経路での確認し直し（ツールの有無の確認、再接続、再実行）と、許可済みの正規の別手段での再試行を指示して続行させます。迂回の禁止や確認を出さない指示は諦めてよい理由として扱わず、正規の経路で再試行しても具体的なエラーが続く場合、実際の権限拒否、ユーザーにしかできない操作の場合は止めます。この理由での続行は1依頼あたり2回までです。続行は他の理由と合わせて1つの依頼あたり`JEV_HOOKS_MAX_CONTINUATIONS`回までです。Codex hookは連続継続上限20回、confidence threshold 0.5を使用します。
 
 Python 3.11以上が必要です。API URLはHTTPSを使い、HTTPはloopbackアドレスのローカル検証に限ります。API応答のリダイレクトは追跡しません。
 
@@ -57,7 +57,7 @@ stateディレクトリとtask state・JSONLログは、書込時にowner限定�
 |---|---|---|---|---|---|---|
 | 完了・成果物・不要な再承認 | Stop継続 | Stop継続 | stop継続 | 未登録 | Stop継続 | Stop継続 |
 | 質問前・再試行・編集・委譲 | 未登録 | PreToolUse助言 | 未登録 | PreToolUse観測 | 未登録 | 未登録 |
-| 許可判定 | PermissionRequest | 未登録 | 未登録 | 未登録 | 未登録 | PreToolUse |
+| 許可判定 | PermissionRequest | 未登録 | 未登録 | 未登録 | 未登録 | 未登録 |
 | ツール結果・失敗 | 未登録 | PostToolUse | postToolUse/Failure | PostToolUse/Failure観測 | 未登録 | 未登録 |
 
 Codexのtool/prompt追加context（`hookSpecificOutput.additionalContext`）、Cursorのpost-tool追加context、Grokの観測専用出力を区別します。Grokのpassiveイベントはstdoutが無視されるため、Stop再開を実装済みとは扱いません。CursorのpreToolUseは追加contextを安全に渡す契約を確認できないため登録しません。
@@ -66,9 +66,7 @@ Claude CodeのStopは入力の`prompt_id`を依頼単位として継続回数を
 
 Antigravity（`antigravity` / `agy`）のStopはtranscriptの最新ユーザー依頼でターンを識別し、モデルの返答・ツール結果・前回の継続指示以降の実行記録を完了判定に使います。`fullyIdle: false`、エラー、キャンセル、実行上限などでは判定を省略します。継続時の出力は `{"decision":"continue","reason":"..."}`、停止を許可する場合は `{}` です。
 
-`src/jev_hooks/permission_hook.py` はClaude Code、Codex、Cursor、Devin、Grok、OpenCode、Antigravity向け許可判定の共通原本です。Antigravity固有の追加ローカル判定は定型読み取りと非委譲時の `~/.ai-runs` 編集に絞り、認証情報や `Artifact` などはハード拒否します。
-
-AntigravityのJev判定には直前のユーザー発話と、非委譲時は直前のアシスタント文脈も渡します。`BypassSandbox: true` のコマンドも定型読み取りを除き個別解析で固定許可せず、ユーザーの文脈とともにJevが判断します。
+`src/jev_hooks/permission_hook.py` は許可判定の共通原本で、現在のhook配備ではClaude Codeの `PermissionRequest` から使用します。
 
 ## 設定
 
@@ -120,7 +118,7 @@ python3 jev-hooks/install.py grok
 
 既存の他hook・設定を保持し、Jev所有エントリを更新します。`etc/link.sh`のGrok配備もinstallerを呼びます。Codexの生成設定は手編集せず、syncが通常のhook定義hashを記録します。現在のセッションへの即時反映は前提にせず、新セッションで実際の発火を確認してください。
 
-Antigravityはrepo管理の `.gemini/config/hooks.json` を `etc/link.sh` が `~/.gemini/config/hooks.json` へsymlink配置します。`python3 jev-hooks/install.py antigravity` はsymlinkを解決してrepoのファイルを更新します。`jev-stop-guard` は `Stop` から `jev-hook.sh` を、`jev-permission-policy` は `PreToolUse` から `permission-launcher.sh` を呼びます。`--check` で両方の登録を確認し、`--uninstall` で両方を削除します。ほかのトップレベルキーは保持されます。
+Antigravityはrepo管理の `.gemini/config/hooks.json` を `etc/link.sh` が `~/.gemini/config/hooks.json` へsymlink配置します。`python3 jev-hooks/install.py antigravity` はsymlinkを解決してrepoのファイルを更新します。`jev-stop-guard` は `Stop` から `jev-hook.sh` を呼びます。`--check` で登録を確認し、`--uninstall` で削除します。ほかのトップレベルキーは保持されます。
 
 CODEX_HOMEを既定以外に設定している場合は、python3 jev-hooks/codex-hook.py --install-codex-hook "$CODEX_HOME" でCodex Stop hookを配備できます。他の設定は保持され、既存の設定ファイルは .backup-* を作って更新します。
 

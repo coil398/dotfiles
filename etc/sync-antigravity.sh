@@ -87,8 +87,8 @@ RULE_EOF
 }
 
 build_mcp_json() {
-  # Exclude other-runtime-only servers. Convert type:remote -> serverUrl
-  # (Antigravity MCP schema uses serverUrl for SSE transport).
+  # Exclude other-runtime-only servers. Convert type:remote -> url
+  # (Antigravity MCP schema uses url for Streamable HTTP transport).
   jq '
     .mcpServers
     | with_entries(
@@ -100,7 +100,7 @@ build_mcp_json() {
         | .value |= (
             del(.claudeCodeOnly, .openCodeOnly, .codexOnly, .cursorOnly, .devinOnly, .type)
             | if ((.url // "") | length > 0) and (.command | not) then
-                { serverUrl: .url }
+                { url: .url }
               else
                 {
                   command: .command,

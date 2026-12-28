@@ -59,7 +59,7 @@ if command -v jq >/dev/null 2>&1; then
     jq -r --argjson out "$(jq '.mcpServers // {}' "$MCP")" '
       .mcpServers
       | to_entries[]
-      | select(.value.claudeCodeOnly == true or .value.openCodeOnly == true or .value.codexOnly == true or .value.cursorOnly == true)
+      | select(.value.claudeCodeOnly == true or .value.openCodeOnly == true or .value.codexOnly == true or .value.cursorOnly == true or .value.devinOnly == true)
       | .key as $k
       | select($out[$k] != null)
       | $k
@@ -70,6 +70,22 @@ if command -v jq >/dev/null 2>&1; then
   else
     bad "mcp leaked servers: $leaked"
   fi
+
+  if jq -e '
+    (.mcpServers // {})
+    | to_entries
+    | all(
+        if (.value.command | not) then
+          ((.value.url // "") | length > 0) and (.value | has("serverUrl") | not)
+        else
+          true
+        end
+      )
+  ' "$MCP" >/dev/null; then
+    ok "mcp remote entries use url"
+  else
+    bad "mcp remote entries use url"
+  fi
 else
   bad "jq required for MCP assertions"
 fi
@@ -77,6 +93,11 @@ fi
 # --- D. hooks ---
 if [ -f "$HOOKS" ]; then
   ok "hooks.json exists"
+  if command -v jq >/dev/null 2>&1 && jq -e 'type == "object"' "$HOOKS" >/dev/null; then
+    ok "hooks.json is valid JSON object"
+  else
+    bad "hooks.json is valid JSON object"
+  fi
 else
   bad "hooks.json missing"
 fi
@@ -101,6 +122,16 @@ if [ -f "${AGY_PLUGIN}/rules/AGENTS.md" ]; then
   ok "plugin native rules present"
 else
   bad "plugin native rules missing"
+fi
+if [ -f "${AGY_PLUGIN}/runner-launch.md" ]; then
+  ok "runner-launch.md present"
+  if grep -Fq 'BypassSandbox' "${AGY_PLUGIN}/runner-launch.md"; then
+    bad "runner-launch.md must not mention BypassSandbox"
+  else
+    ok "runner-launch.md omits BypassSandbox"
+  fi
+else
+  bad "runner-launch.md missing"
 fi
 if command -v jq >/dev/null 2>&1   && jq -e '.name == "dotfiles"' "${AGY_PLUGIN}/plugin.json" >/dev/null; then
   ok "dotfiles plugin manifest"

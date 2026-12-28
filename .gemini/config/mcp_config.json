@@ -8,7 +8,7 @@
       ]
     },
     "hisyocode": {
-      "serverUrl": "http://127.0.0.1:17475/mcp"
+      "url": "http://127.0.0.1:17475/mcp"
     },
     "notion": {
       "command": "npx",

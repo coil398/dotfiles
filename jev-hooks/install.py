@@ -12,6 +12,7 @@ import tempfile
 _OWNED_MARKERS = (
     "jev-hooks/hook.sh", "jev-hooks/permission-adapter.py", "jev-hooks/permission-launcher.sh",
     "jev-stop-guard", "jev_stop_guard", ".gemini/config/scripts/jev-hook.sh",
+    "jev-permission-policy", ".gemini/config/scripts/permission-launcher.sh",
 )
 
 
@@ -52,17 +53,8 @@ def install(runtime: str, home: Path, check: bool = False, uninstall: bool = Fal
         script = Path(".gemini/config/scripts/jev-hook.sh")
         if (home / script).is_file() or (root.parent / script).is_file():
             command = f"bash ~/{script.as_posix()}"
-        permission_script = Path(".gemini/config/scripts/permission-launcher.sh")
-        if (home / permission_script).is_file():
-            permission_command = f"bash ~/{permission_script.as_posix()}"
-        else:
-            permission_command = f"bash {shlex.quote(str(root / 'permission-launcher.sh'))} antigravity"
         additions = {
             "jev-stop-guard": {"Stop": [{"type": "command", "command": command, "timeout": 10}]},
-            "jev-permission-policy": {"PreToolUse": [{
-                "matcher": "run_command|edit_file|write_file|replace_file_content|multi_replace_file_content|write_to_file|read_file|view_file|call_mcp_tool|browser_.*",
-                "hooks": [{"type": "command", "command": permission_command, "timeout": 20}],
-            }]},
         }
     else:
         raise ValueError("unsupported runtime")
@@ -73,6 +65,7 @@ def install(runtime: str, home: Path, check: bool = False, uninstall: bool = Fal
         raise ValueError("invalid hooks configuration")
     current = dict(previous)
     if runtime == "antigravity":
+        current.pop("jev-permission-policy", None)
         if uninstall:
             for group in additions:
                 current.pop(group, None)
