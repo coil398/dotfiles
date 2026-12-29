@@ -415,7 +415,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bash ~/.claude/lib/jev-hook.sh",
+            "command": "JEV_HOOKS_CONFIDENCE_THRESHOLD=0.5 bash ~/.claude/lib/jev-hook.sh",
             "timeout": 10
           }
         ]
