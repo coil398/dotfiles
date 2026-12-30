@@ -14,7 +14,7 @@ description: >-
 
 起動時の recall worker は bounded な recall だけを担当し、親の工程を再委任・再起動しない。worker は stage event と terminal record だけを返し、記録・embed・`mark-used`・同期を代行しない。利用できない非同期 API や未確認の path は本命を止める根拠にせず、未実行として返す。
 
-## 自動発動とモード routing
+## 操作と参照先
 
 自動発動は最上位のセッションで行い、委譲された担当では recall や record を起動しない。承認済みの自動モードは毎回確認せず、条件に該当したモードだけを実行する。単なる進捗や毎回のツール成功では発動しない。
 
@@ -28,7 +28,12 @@ description: >-
 | 記憶の削除・修正・一覧・archive | 明示された management | [`references/maintenance.md`](references/maintenance.md) |
 | cleanup の明示依頼 | 対話的な cleanup | [`references/cleanup.md`](references/cleanup.md) |
 
-短期の判断差分は `/field-notes`、感想・日記は `/ai-diary` に分け、同じ内容を二重に記録しない。cleanup は自動発動しない。
+management と cleanup は明示依頼時だけ行う。対象はこの Skill の DB で、実行環境の組み込みメモリとは別に扱う。
+
+## 記録先の選択
+
+- 複数のプロジェクトで共通する恒常的な好みは共通指示、個別の規則は該当プロジェクトの原本に置く。長期記憶には再利用する判断の経緯を残し、原本の本文を複写しない。
+- 次の実験に使う短期の判断差分は `/field-notes`、感想・日記は `/ai-diary` に分け、同じ内容を二重に記録しない。
 
 ## 共通の前提
 
