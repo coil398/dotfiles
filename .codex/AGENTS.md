@@ -177,6 +177,8 @@ This supplement is loaded only by Codex through the generated
 `.codex/AGENTS.md`. Runtime-neutral guidance comes from
 `.agents/global-instructions.md` and is delivered before this supplement.
 
+ユーザーへの返答は自然で簡潔な日本語で書きます。官僚的な表現や回りくどい否定を避け、事実と判断を直接伝えます。
+
 ## Task Execution And Autonomy
 
 When the user requests execution without approval prompts, apply that constraint
