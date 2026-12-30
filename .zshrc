@@ -44,6 +44,11 @@ fi
 export GOPATH="$HOME/go"
 export PATH="$PATH:$GOPATH/bin"
 
+# asdf (既存コマンドの優先順位を変えないよう末尾に置く)
+if [[ -d "${ASDF_DATA_DIR:-$HOME/.asdf}/shims" ]]; then
+    export PATH="$PATH:${ASDF_DATA_DIR:-$HOME/.asdf}/shims"
+fi
+
 # ghcup
 export PATH="$HOME/.ghcup/bin:$PATH"
 
