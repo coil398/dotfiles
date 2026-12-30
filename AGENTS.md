@@ -2,6 +2,10 @@
 
 この指示はdotfiles repositoryを保守するときに適用します。全project共通の作業方針は `.agents/global-instructions.md` を原本とし、生成・配布先で読み込みます。このroot fileはdotfiles固有の保守方法だけを定めます。
 
+## 変更後の完了手順
+
+依頼の種類を問わず、dotfiles 管理下のファイルを変更したら、最上位のセッションは完了報告前に [dotfiles-autosync](.agents/skills/dotfiles-autosync/SKILL.md) を実行します。コミット済みで作業ツリーが clean でも、今回の変更の push とローカル・リモートの HEAD 一致まで確認します。
+
 ## dotfiles作業別reference
 
 このrepository内のSkill/reference sourceは `.agents/skills/` にあります。

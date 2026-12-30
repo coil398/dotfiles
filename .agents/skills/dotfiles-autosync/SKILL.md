@@ -51,7 +51,7 @@ bash "$DOTFILES_ROOT/etc/dotfiles-autosync.sh" "$TARGET"
 
 親は同じ共有skills内の [git-sync/SKILL.md](../git-sync/SKILL.md) の「失敗を解消して再開する」「継続できない場合」を読み、共通の復旧・承認境界として適用する。engineはエラーをmarkerと非ゼロ終了で返す。親はそれを復旧の開始点として扱い、通常の失敗でユーザーへ作業を返さない。
 
-このengineは既存upstreamから取り込み、`origin/<local branch>`へpushする。親は起動前に双方の送り先が対象dotfilesの意図したものか確認する。ホーム配備はengineのgeneratorとは別に親が実行する。統合後は変更したruntimeに応じてroot [AGENTS.md](../../../AGENTS.md)「セットアップと配布」の該当区分を選び、そこに示された `bash etc/link.sh ...` の引数を `bash "$DOTFILES_ROOT/etc/link.sh" ...` に渡してホーム配備する。終了コードと配備後の実体を確認し、配備で原本差分が生じた場合はそれも保全してengineで再同期する。
+このengineは既存upstreamから取り込み、`origin/<local branch>`へpushする。親は起動前に双方の送り先が対象dotfilesの意図したものか確認する。ホーム配備はengineのgeneratorとは別に親が実行する。統合後は変更したruntimeに応じてroot [AGENTS.md](../../../AGENTS.md)「配布コマンドの選択」の該当区分を選び、そこに示された `bash etc/link.sh ...` の引数を `bash "$DOTFILES_ROOT/etc/link.sh" ...` に渡してホーム配備する。終了コードと配備後の実体を確認し、配備で原本差分が生じた場合はそれも保全してengineで再同期する。
 
 - `AUTOSYNC_FAILURE:CONTENT_CONFLICT:<label> kind=content|gitlink`: 共通祖先と双方の変更を読んで統合し、必要な検証と進行中Git操作の完了後にengineを再実行する。gitlinkはsubmodule内で統合・pushしてから親を更新する。
 - hook・generator・配備不一致: 原因を修正し、既存のバックアップ付き配備関数で必要なホームコピーも更新する。再生成と失敗した検証を通してengineへ戻る。
