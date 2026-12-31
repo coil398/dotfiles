@@ -154,7 +154,10 @@ alwaysApply: true
 - 自動生成物は手編集せず、SSOTのsourceを直して該当する生成commandで再生成します。生成元はprojectの指示から確認します。
 - 自分の作業で生じた差分と未追跡fileは、完了前に未処理のまま残しません。成果物はcommit対象へ含め（委譲された担当は親へ返し）、不要な一時fileや副産物は削除します。継続生成される不要物のうち、project共通のものは `.gitignore`、手元環境だけのものは `.git/info/exclude` へ追加します。
 - `git add -A` と `git add .` は使いません。commit対象を個別にstageし、commit直前に `git diff --cached` を確認します。commit messageやPR本文に AI・セッションの attribution 行を付けません。
-- 変更と検証を終えたら、対象repositoryへのcommitは確認なしで進めます。pushの可否・送り先branch・PR運用は各projectの指示に従い、定められた手順は確認なしで実行します。
+- 作業と検証を終えたら、すぐにcommitしてpushします。ユーザーの依頼にcommitやpushの指示がなくても実行し、可否を質問したり、未pushのまま完了報告したりしません。公開repositoryや空のremoteへの最初のpushも同じです。
+- pushの送り先は、projectの指示に送り先branchやPR運用があればそれに従い、なければ現在のbranchのupstream、upstreamもなければ `origin` の同名branchにします。push後にremoteのcommitがlocalと一致することを確認して報告します。
+- pushしないのは、ユーザーがその作業でpushしないよう指示した場合と、秘密や公開できないデータが差分に含まれる場合だけです。後者は該当箇所を除いてからpushします。
+- commitまで行う作業を別のスレッドや担当に任せるときは、依頼文にpushまで含めます。
 - 複数のrepository、submodule、配布用copyにまたがる変更では、編集先・反映先のGit rootとupstreamを区別します。commit・push時は所属、commit、remote到達、残るstaged/unstaged/untrackedをrepositoryごとに確認し、対象外のrepositoryや別作業を公開しません。
 - PRは、単独でmergeできる単位に分ける理由がある場合だけ分割し、分割したものは順にmergeします。
 
