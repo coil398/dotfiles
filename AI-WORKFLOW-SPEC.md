@@ -154,7 +154,7 @@ Claude native入口、submoduleのSkill、`.system`、インストール済み�
 5. `bash etc/test-cursor-contracts.sh`、`bash etc/check-shared-drift.sh`、`python3 etc/audit-skill-agent-layout.py`を通す。新しいSkillの発見は新規セッションで確認する。
 6. Antigravity専用の手順は`.agents/skills`に置かない。`.gemini/config/plugins/<plugin>/skills/<name>/SKILL.md`に書き、同じpluginの`plugin.json`を置く。配備は`etc/link.sh`が`~/.gemini/config/plugins`へ行い、契約は`bash etc/test-antigravity-contracts.sh`で確認する。
 
-非公開Skillは公開checkout隣の独立`private-skills`原本から、`etc/link.sh`が一時adapterを作りCodex/Cursor/Devinの独立rootへ`private-*`名で配備する。DevinはUnix系で`~/.config/devin/skills/`を`${XDG_DATA_HOME:-$HOME/.local/share}/dotfiles/devin-skills/`へsymlinkし、Windowsでは`%APPDATA%\devin\skills`へ実体配備する。取得・既存upstreamのclean fast-forward更新は`etc/init.sh`と`etc/cloud-bootstrap.sh`が共通のoptionalな`etc/sync-private-skills.sh`で行う。dirty・認証失敗・更新不成立でも原本と既存配備を消さず公開配備を継続する。非公開本文を共有SSOTへ混入させない。
+非公開Skillは公開checkout隣の独立`private-skills`原本から、`etc/link.sh`が一時adapterを作りCodex/Cursor/Devin/Antigravityの独立rootへ`private-*`名で配備する。DevinはUnix系で`~/.config/devin/skills/`を`${XDG_DATA_HOME:-$HOME/.local/share}/dotfiles/devin-skills/`へsymlinkし、Windowsでは`%APPDATA%\devin\skills`へ実体配備する。Antigravityは`~/.gemini/config/plugins`を実ディレクトリとし、公開pluginを個別にsymlinkしたうえで`~/.gemini/config/plugins/private-skills`へ`plugin.json`と`skills/private-*`を実体配備する。取得・既存upstreamのclean fast-forward更新は`etc/init.sh`と`etc/cloud-bootstrap.sh`が共通のoptionalな`etc/sync-private-skills.sh`で行う。dirty・認証失敗・更新不成立でも原本と既存配備を消さず公開配備を継続する。非公開本文を共有SSOTへ混入させない。
 
 ## サブエージェント
 

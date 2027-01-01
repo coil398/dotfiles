@@ -458,5 +458,40 @@ for invalid_shared in '{"userSettings":"invalid"}' '{"userSettings":{"globalPerm
   reject_shared "invalid shared config shape ${invalid_shared}"
 done
 
+# --- I. Antigravity plugins + private-skills deployment ---
+PLUG_HOME="${WORK}/plug-home"
+PLUG_PRIV="${WORK}/private-skills"
+mkdir -p "$PLUG_HOME/.gemini/config" "$PLUG_PRIV/skills/discord"
+cat >"$PLUG_PRIV/skills/discord/SKILL.md" <<'SKILL_EOF'
+---
+name: discord
+description: Fixture private discord skill.
+---
+
+# Discord fixture
+SKILL_EOF
+ln -s "${DOT_DIR}/.gemini/config/plugins" "$PLUG_HOME/.gemini/config/plugins"
+if (
+  HOME="$PLUG_HOME" DOTFILES_DIR="$DOT_DIR" PRIVATE_SKILLS_DIR="$PLUG_PRIV" \
+    DOTFILES_BACKUP_DIR="${WORK}/plug-backups" LINK_SH_LIB_ONLY=1
+  export HOME DOTFILES_DIR PRIVATE_SKILLS_DIR DOTFILES_BACKUP_DIR LINK_SH_LIB_ONLY
+  # shellcheck disable=SC1091
+  . "${DOT_DIR}/etc/link.sh"
+  deploy_gemini_plugins
+) >/dev/null 2>&1; then
+  if [ -d "$PLUG_HOME/.gemini/config/plugins" ] && [ ! -L "$PLUG_HOME/.gemini/config/plugins" ] \
+    && [ -L "$PLUG_HOME/.gemini/config/plugins/dotfiles" ] \
+    && [ "$PLUG_HOME/.gemini/config/plugins/dotfiles" -ef "${DOT_DIR}/.gemini/config/plugins/dotfiles" ] \
+    && jq -e '.name == "private-skills"' "$PLUG_HOME/.gemini/config/plugins/private-skills/plugin.json" >/dev/null \
+    && grep -Fq 'name: private-discord' "$PLUG_HOME/.gemini/config/plugins/private-skills/skills/private-discord/SKILL.md" \
+    && [ ! -e "${DOT_DIR}/.gemini/config/plugins/private-skills" ]; then
+    ok "deploy_gemini_plugins migrates plugins symlink and deploys private-skills outside dotfiles"
+  else
+    bad "deploy_gemini_plugins migrates plugins symlink and deploys private-skills outside dotfiles"
+  fi
+else
+  bad "deploy_gemini_plugins execution failed"
+fi
+
 echo "Antigravity contracts: pass=${pass} fail=${fail}"
 [ "$fail" -eq 0 ]

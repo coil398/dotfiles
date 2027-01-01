@@ -1291,33 +1291,45 @@ deploy_gemini_runtime() {
 }
 
 # Deploy Antigravity-only plugins to ~/.gemini/config/plugins.
-# If the destination is already a real directory, install each plugin
-# individually instead of replacing the directory.
+# Maintain ~/.gemini/config/plugins as a real directory so public plugins link
+# into dotfiles while optional private-skills materialize outside the public repo.
 deploy_gemini_plugins() {
     local src="$DOT_DIRECTORY/.gemini/config/plugins"
     local dst="$HOME/.gemini/config/plugins"
-    local plugin name
+    local private_source="${PRIVATE_SKILLS_DIR:-$(dirname "$DOT_DIRECTORY")/private-skills}"
+    local plugin name private_plugin_dir
 
-    if target_exists "$dst" && [ "$dst" -ef "$src" ]; then
-        return 0
+    if [ -L "$dst" ] && [ "$dst" -ef "$src" ]; then
+        rm -f "$dst"
     fi
-
-    if ! is_windows && [ -d "$dst" ] && [ ! -L "$dst" ]; then
-        for plugin in "$src"/*; do
-            [ -d "$plugin" ] || continue
-            name="$(basename "$plugin")"
-            if ! link_dir "$plugin" "$dst/$name"; then
-                echo "[link.sh] error: Gemini plugin deployment failed: $plugin" >&2
-                return 1
-            fi
-        done
-        return 0
-    fi
-
-    if ! link_dir "$src" "$dst"; then
-        echo "[link.sh] error: Gemini plugins deployment failed" >&2
+    if [ -e "$dst" ] && [ ! -d "$dst" ]; then
+        echo "[link.sh] error: refusing to replace non-directory Gemini plugins path: $dst" >&2
         return 1
     fi
+    if ! mkdir -p "$dst"; then
+        echo "[link.sh] error: failed to create Gemini plugins directory: $dst" >&2
+        return 1
+    fi
+
+    for plugin in "$src"/*; do
+        [ -d "$plugin" ] || continue
+        name="$(basename "$plugin")"
+        if ! link_dir "$plugin" "$dst/$name"; then
+            echo "[link.sh] error: Gemini plugin deployment failed: $plugin" >&2
+            return 1
+        fi
+    done
+
+    if [ -d "$private_source/skills" ]; then
+        private_plugin_dir="$dst/private-skills"
+        if ! mkdir -p "$private_plugin_dir/skills"; then
+            echo "[link.sh] error: failed to create Gemini private-skills plugin directory: $private_plugin_dir" >&2
+            return 1
+        fi
+        printf '{\n  "name": "private-skills"\n}\n' >"$private_plugin_dir/plugin.json"
+        deploy_private_skills "$private_plugin_dir/skills" || return 1
+    fi
+    return 0
 }
 
 deploy_ai_runtimes() {
