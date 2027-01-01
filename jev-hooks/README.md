@@ -107,7 +107,7 @@ Antigravity（`antigravity` / `agy`）のStopはtranscriptの最新ユーザー�
 
 Claude Codeは`.claude/settings.json`のStop・PermissionRequestから`.claude/lib/jev-hook.sh`を呼び、同スクリプトが`sh <dotfiles>/jev-hooks/hook.sh claude`へ渡します。
 
-Claude CodeのPermissionRequestは `Bash|Monitor|Edit|Write|MultiEdit|NotebookEdit|WebFetch|mcp__.*` をmatcherにし、承認ダイアログを出さず共通許可判定の `allow` または理由付き `deny` を返します。複合Bashコマンドは分解して実行し直すよう伝えて拒否します。それ以外はローカル規則とJev判定を使い、`off`と`observe`では何も返しません。
+Claude CodeのPermissionRequestは `Bash|Monitor|Edit|Write|MultiEdit|NotebookEdit|WebFetch|mcp__.*` をmatcherにし、共通許可判定の `allow` または理由付き `deny` を返します。Jevのconfidenceが閾値に届かない場合と、Jevが応答しない場合は、判定が無いだけで危険とは限らないため何も返さず、Claude Codeの通常の承認に任せます（判定ログのactionは`defer`）。ローカル規則の危険な型に当たる操作では、その型の理由コードで`deny`します。複合Bashコマンドは分解して実行し直すよう伝えて拒否します。それ以外はローカル規則とJev判定を使い、`off`と`observe`では何も返しません。
 
 ```sh
 bash etc/sync-codex.sh

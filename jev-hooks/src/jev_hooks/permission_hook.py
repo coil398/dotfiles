@@ -2,8 +2,10 @@
 
 Local rules allow routine work and block hard-deny conditions such as credential
 access and Artifact calls. Jev can approve undecided calls or user-directed
-work with a known risk. Antigravity returns ask when automatic approval is
-unavailable. Other adapters return their native denial responses.
+work with a known risk. When Jev reaches no verdict on a call without a known
+risk, Claude Code and Codex get an empty response so their normal approval flow
+decides. Antigravity returns ask when automatic approval is unavailable. Other
+adapters return their native denial responses.
 """
 
 from __future__ import annotations
@@ -25,6 +27,8 @@ logger = logging.getLogger(__name__)
 POLICY_ID = "guard_permission"
 EVENT = "PermissionRequest"
 _MAX_STDIN = 2_000_000
+# Jev gave no usable verdict. This says nothing about the risk of the call.
+_NO_VERDICT_CODES = {"JEV_LOW_CONFIDENCE", "JEV_UNAVAILABLE"}
 
 DENY_TEMPLATE = (
     "この操作は自動判定で許可されなかったため実行しない（理由: {code}）。"
@@ -125,6 +129,8 @@ def _decision(behavior: str, code: str = "", runtime: str = "claude") -> Dict[st
         if code in _HARD_DENY_CODES:
             return {"decision": "deny", "reason": DENY_TEMPLATE.format(code=code)}
         return {"decision": "ask"}
+    if runtime in {"claude", "codex"} and code in _NO_VERDICT_CODES:
+        return {}
     message = DENY_TEMPLATE.format(code=code or "UNKNOWN") if behavior == "deny" else ""
     if runtime == "cursor":
         result: Dict[str, Any] = {"permission": behavior}
@@ -544,7 +550,7 @@ def _ask_jev(
     event = "PreToolUse" if runtime == "antigravity" else EVENT
     evaluation = evaluate(POLICY_ID, state, questions, cfg=cfg, environ=environ, runtime=runtime, event=event, payload=payload, key_prechecked=True)
     if getattr(evaluation, "status", None) != "ok":
-        return "JEV_UNAVAILABLE"
+        return fixed_risk_code or "JEV_UNAVAILABLE"
     choice = guards._answer_choice(evaluation, "permission", cfg)
     answer = getattr(getattr(evaluation, "result", None), "answers", {}).get("permission")
     raw_choice = getattr(answer, "choice", None)
@@ -575,7 +581,7 @@ def _ask_jev(
         return "allow_user_directed"
     if choice == "deny_risky":
         return "JEV_DENY_RISKY"
-    return "JEV_LOW_CONFIDENCE"
+    return fixed_risk_code or "JEV_LOW_CONFIDENCE"
 
 
 def _normalize(payload: Mapping[str, Any], runtime: str) -> tuple[str, Any]:
@@ -802,7 +808,7 @@ def _finish(output: Dict[str, Any], reason: str, tool_name: str, payload: Mappin
     try:
         config = cfg or load_config()
         if runtime in {"claude", "codex"}:
-            action = output["hookSpecificOutput"]["decision"]["behavior"]
+            action = output["hookSpecificOutput"]["decision"]["behavior"] if output else "defer"
         elif runtime == "cursor":
             action = output.get("permission", "deny")
         elif runtime == "devin":

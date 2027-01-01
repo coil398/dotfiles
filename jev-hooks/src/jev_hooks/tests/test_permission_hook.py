@@ -39,7 +39,9 @@ class PermissionHookTest(unittest.TestCase):
             return evaluate(*args, **kwargs) if evaluate else None
 
         out = permission_hook.decide(payload, environ=env or self.env, evaluate=fake, runtime=runtime)
-        if runtime == "claude" or runtime == "codex":
+        if runtime in {"claude", "codex"} and not out:
+            decision = {"behavior": "defer"}
+        elif runtime == "claude" or runtime == "codex":
             decision = out["hookSpecificOutput"]["decision"]
             self.assertEqual(out["hookSpecificOutput"]["hookEventName"], "PermissionRequest")
             self.assertIn(decision["behavior"], {"allow", "deny"})
@@ -133,11 +135,11 @@ class PermissionHookTest(unittest.TestCase):
     def test_unknown_command_uses_jev(self):
         command = {"command": "make build"}
         self.assertEqual(self._decide("Bash", command, evaluate=lambda *a, **k: _evaluation("allow_routine"))[0]["behavior"], "allow")
-        self.assertEqual(self._decide("Bash", command, evaluate=lambda *a, **k: _evaluation("allow_routine", 0.1))[0]["behavior"], "deny")
+        self.assertEqual(self._decide("Bash", command, evaluate=lambda *a, **k: _evaluation("allow_routine", 0.1))[0]["behavior"], "defer")
         self.assertEqual(self._decide("Bash", command, evaluate=lambda *a, **k: _evaluation("allow_user_directed"))[0]["behavior"], "allow")
-        self.assertEqual(self._decide("Bash", command, evaluate=lambda *a, **k: _evaluation("allow_user_directed", 0.1))[0]["behavior"], "deny")
+        self.assertEqual(self._decide("Bash", command, evaluate=lambda *a, **k: _evaluation("allow_user_directed", 0.1))[0]["behavior"], "defer")
         self.assertEqual(self._decide("Bash", command, evaluate=lambda *a, **k: _evaluation("deny_risky"))[0]["behavior"], "deny")
-        self.assertEqual(self._decide("Bash", command, evaluate=lambda *a, **k: None)[0]["behavior"], "deny")
+        self.assertEqual(self._decide("Bash", command, evaluate=lambda *a, **k: None)[0]["behavior"], "defer")
 
         records = [json.loads(line) for line in (Path(self.tmp.name) / "state" / "decisions.jsonl").read_text().splitlines()]
         self.assertEqual([record["reason_code"] for record in records], [
@@ -148,6 +150,16 @@ class PermissionHookTest(unittest.TestCase):
             "jev:JEV_DENY_RISKY",
             "jev:JEV_UNAVAILABLE",
         ])
+        self.assertEqual([record["action"] for record in records], ["allow", "defer", "allow", "defer", "deny", "defer"])
+
+    def test_no_verdict_on_known_risk_denies_with_the_risk_code(self):
+        context = {"provided_request": "Clean up", "transcript": {}}
+        for evaluate in (lambda *a, **k: _evaluation("allow_user_directed", 0.1), lambda *a, **k: None):
+            with patch.object(permission_hook.guards, "_request_context", return_value=context):
+                decision, calls = self._decide("Bash", {"command": "rm -rf build"}, evaluate=evaluate)
+            self.assertEqual(len(calls), 1)
+            self.assertEqual(decision["behavior"], "deny")
+            self.assertIn("DESTRUCTIVE_DELETE", decision["message"])
 
     def test_runtime_output_adapters_match_documented_shapes(self):
         self.assertEqual(self._decide("Bash", {"command": "ls"}, runtime="codex")[0]["behavior"], "allow")
@@ -964,10 +976,10 @@ class PermissionHookTest(unittest.TestCase):
         split_out = permission_hook.decide(payload, environ=self.env, evaluate=lambda *a, **k: split)
         self.assertEqual(split_out["hookSpecificOutput"]["decision"]["behavior"], "deny")
 
-    def test_low_confidence_allow_sum_below_threshold_stays_denied(self):
+    def test_low_confidence_allow_sum_below_threshold_defers_to_normal_approval(self):
         evaluation = SimpleNamespace(status="ok", result=SimpleNamespace(answers={"permission": SimpleNamespace(choice="deny_risky", confidence=0.1, probabilities={"allow_routine": 0.30, "allow_user_directed": 0.29, "deny_risky": 0.41})}))
         out = self._decide("Bash", {"command": "make build"}, evaluate=lambda *a, **k: evaluation)[0]
-        self.assertEqual(out["behavior"], "deny")
+        self.assertEqual(out["behavior"], "defer")
 
     def test_missing_transcript_path_keeps_provided_request_for_jev(self):
         for runtime, payload in (
@@ -1054,7 +1066,7 @@ class PermissionHookTest(unittest.TestCase):
         out = self._decide("Bash", {"command": "make build"}, evaluate=lambda *a, **k: split_allow)[0]
         self.assertEqual(out["behavior"], "allow")
         out_low = self._decide("Bash", {"command": "make build"}, evaluate=lambda *a, **k: low_allow)[0]
-        self.assertEqual(out_low["behavior"], "deny")
+        self.assertEqual(out_low["behavior"], "defer")
         deny_risky = SimpleNamespace(status="ok", result=SimpleNamespace(answers={"permission": SimpleNamespace(choice="deny_risky", confidence=0.99, probabilities={"allow_routine": 0.8, "allow_user_directed": 0.0, "deny_risky": 0.2})}))
         out_deny = self._decide("Bash", {"command": "make build"}, evaluate=lambda *a, **k: deny_risky)[0]
         self.assertEqual(out_deny["behavior"], "deny")

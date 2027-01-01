@@ -23,6 +23,7 @@ if command -v python3 >/dev/null 2>&1 && [ -f "${SCRIPT_DIR}/permission-adapter.
 fi
 case "$RUNTIME:$out" in
   antigravity:'{"decision":"allow"}'|antigravity:'{"decision":"deny","reason":'*'}'|antigravity:'{"decision":"ask"}') printf '%s' "$out" ;;
+  codex:'{}'|claude:'{}') printf '%s' "$out" ;;
   codex:*'"behavior"'*|claude:*'"behavior"'*|cursor:*'"permission"'*|devin:*'"decision"'*|opencode:*'"effect"'*|grok:*'"decision"'*) printf '%s' "$out" ;;
   *) printf '%s' "$fallback" ;;
 esac
