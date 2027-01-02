@@ -98,8 +98,8 @@ case "${OS}" in
     ;;
 esac
 
-# Launch tmux
-if [[ "$TERM_PROGRAM" != "vscode" ]]; then
+# A shell running a command with -c can have a TTY but no one to answer tmux.
+if [[ "$TERM_PROGRAM" != "vscode" && ! -v ZSH_EXECUTION_STRING ]]; then
     # Check if inside tmux (Robust check)
     inside_tmux=false
     
