@@ -32,8 +32,8 @@ if command -v mise >/dev/null 2>&1; then
     eval "$(mise activate zsh)"
 fi
 
-# Add npm global packages to PATH
-if command -v npm >/dev/null 2>&1; then
+# Windows npm reports a Windows prefix, which cannot supply a WSL bin directory.
+if command -v npm >/dev/null 2>&1 && [[ -z "$WSL_DISTRO_NAME" || ! -x "${commands[npm]:h}/node.exe" ]]; then
     NPM_GLOBAL_PATH="$(npm config get prefix)/bin"
     if [[ -d "$NPM_GLOBAL_PATH" && ":$PATH:" != *":$NPM_GLOBAL_PATH:"* ]]; then
         export PATH="$NPM_GLOBAL_PATH:$PATH"
